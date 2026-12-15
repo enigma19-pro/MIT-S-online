@@ -35,9 +35,9 @@ test('the procedural renderer parses and publishes its browser globals', () => {
         new vm.Script(renderer, { filename: 'mit-procedural-renderer.js' });
     }, 'the procedural renderer must be valid browser JavaScript');
 
-    assert.match(renderer, /window\\.MITSProcedural\\s*=/);
-    assert.match(renderer, /window\\.MITBattleArena\\s*=/);
-    assert.doesNotMatch(renderer, /\\broot\\.MITSProcedural\\b/);
+    assert.match(renderer, /window\.MITSProcedural\s*=/);
+    assert.match(renderer, /window\.MITBattleArena\s*=/);
+    assert.doesNotMatch(renderer, /\broot\.MITSProcedural\b/);
 });
 
 test('the browser entrypoint keeps its runtime dependencies in executable order', () => {
