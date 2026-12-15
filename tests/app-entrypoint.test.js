@@ -49,6 +49,7 @@ test('the browser entrypoint keeps its runtime dependencies in executable order'
     const lifecycleIndex = html.indexOf('online-room-lifecycle.js');
     const rulesIndex = html.indexOf('game-rules.js');
     const rendererIndex = html.indexOf('mit-procedural-renderer.js');
+    const adapterIndex = html.indexOf('mit-repo-adapter.js');
 
     for (const [name, index] of Object.entries({
         React: reactIndex,
@@ -57,6 +58,7 @@ test('the browser entrypoint keeps its runtime dependencies in executable order'
         'online lifecycle': lifecycleIndex,
         'game rules': rulesIndex,
         'procedural renderer': rendererIndex,
+        'repository adapter': adapterIndex,
         'JSX entrypoint': entryIndex
     })) {
         assert.notEqual(index, -1, name + ' script must be present');
@@ -67,7 +69,7 @@ test('the browser entrypoint keeps its runtime dependencies in executable order'
     assert.ok(babelIndex < entryIndex, 'Babel must load before the JSX entrypoint');
     assert.ok(lifecycleIndex < entryIndex, 'room lifecycle helpers must load before the app');
     assert.ok(rulesIndex < entryIndex, 'game rules must load before the app');
-    assert.ok(rulesIndex < rendererIndex && rendererIndex < entryIndex, 'procedural renderer must load after game rules and before the JSX app');
+    assert.ok(rulesIndex < rendererIndex && rendererIndex < adapterIndex && adapterIndex < entryIndex, 'the adapter must load after its modules and before the JSX app');
 });
 
 test('startup watchdog reports failed scripts instead of leaving an infinite loader', () => {
@@ -83,4 +85,13 @@ test('Firebase auth initialization waits for the deferred module to become ready
     assert.match(html, /dispatchEvent\(new Event\('mits-firebase-ready'\)\)/);
     assert.match(html, /addEventListener\('mits-firebase-ready', initializeAuth\)/);
     assert.match(html, /removeEventListener\('mits-firebase-ready', initializeAuth\)/);
+});
+
+
+test('the app calls game rules and room lifecycle through MitRepoAdapter', () => {
+    const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    assert.match(html, /window\.MitRepoAdapter\.rules\.normalizePassiveState/);
+    assert.match(html, /window\.MitRepoAdapter\.lifecycle\.presenceTimeoutPatch/);
+    assert.doesNotMatch(html, /window\.MITSGameRules\./);
+    assert.doesNotMatch(html, /window\.MITSOnlineRoomLifecycle\./);
 });
