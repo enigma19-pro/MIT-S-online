@@ -36,7 +36,7 @@ test('opponent presence changes are checked after the 2.5 second grace period', 
 });
 
 test('public room listings are checked against room state and host presence', () => {
-    assert.match(html, /MITSOnlineRoomLifecycle\.isPublicRoomAvailable\(\s*listing, room, Date\.now\(\), ONLINE_ROOM_TTL_MS\s*\)/);
+    assert.match(html, /window\.MitRepoAdapter\.lifecycle\.isPublicRoomAvailable\(\s*listing, room, Date\.now\(\), ONLINE_ROOM_TTL_MS\s*\)/);
     assert.match(html, /hostPresenceSnapshot\.exists\(\)/);
     assert.match(html, /setInterval\(refreshPublicRooms, 15000\)/);
 });
