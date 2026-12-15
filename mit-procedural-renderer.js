@@ -490,7 +490,7 @@ function MITBattleArena({p1Mit,p2Mit,p1Name,p2Name,turn}){
    particles.forEach(p=>{const y=((p.y*height-t*p.v*12)%height+height)%height;ctx.fillStyle='rgba(111,225,245,.42)';ctx.beginPath();ctx.arc(p.x*width,y,p.r,0,Math.PI*2);ctx.fill();});
    const ground=height*.78,radius=Math.min(height*.25,width*.13,92);
    ctx.strokeStyle='rgba(65,210,226,.24)';ctx.beginPath();ctx.ellipse(width/2,ground,width*.39,18,0,0,Math.PI*2);ctx.stroke();
-   const a=p1Mit?.id||p1Mit?.classId||'evasivo',b=p2Mit?.id||p2Mit?.classId||'muralla';
+   const classMap={Agil1:'evasivo',Agil2:'movil',Normal1:'tecnico',Normal2:'versatil',Resistente1:'berserker',Resistente2:'muralla',Dano1:'destructor',Dano2:'duelista'};\n   const a=classMap[p1Mit?.classData?.id]||p1Mit?.id||p1Mit?.classId||'evasivo',b=classMap[p2Mit?.classData?.id]||p2Mit?.id||p2Mit?.classId||'muralla';
    MitRenderer.drawMit(ctx,a,width*.27,ground-radius*.65,radius,t,'idle',1,{berserkPhase2:p1Mit?.passiveState?.berserkerPhase===2});
    MitRenderer.drawMit(ctx,b,width*.73,ground-radius*.65,radius,t+1.3,'idle',-1,{berserkPhase2:p2Mit?.passiveState?.berserkerPhase===2});
    ctx.font='700 10px Inter,sans-serif';ctx.textAlign='center';ctx.fillStyle='#9bdce9';ctx.fillText((p1Name||'OPERADOR 01').toUpperCase(),width*.27,height-13);ctx.fillText((p2Name||'OPERADOR 02').toUpperCase(),width*.73,height-13);
