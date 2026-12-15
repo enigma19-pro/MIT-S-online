@@ -680,6 +680,7 @@
     <script src="./online-room-lifecycle.js"></script>
     <script src="./game-rules.js"></script>
     <script src="./mit-procedural-renderer.js"></script>
+    <script src="./mit-repo-adapter.js"></script>
     <script>
         // Evita dejar al usuario en una carga infinita si un CDN o el arranque
         // de React/Babel falla antes de que la aplicación pueda montar.
@@ -734,7 +735,7 @@
     </script>
     <script type="text/babel">
         const { useState, useEffect, useRef, useLayoutEffect } = React;
-        const MITBattleArena = window.MITBattleArena;
+        const MITBattleArena = window.MitRepoAdapter.renderer.getBattleArenaComponent();
 
         // Sound Synthesis Utility (Web Audio API)
         let sharedAudioContext = null;
@@ -887,7 +888,7 @@
                 currentHp: randomClass.hp,
                 attackNums,
                 evadeNums,
-                passiveState: window.MITSGameRules.createPassiveState(randomClass.id)
+                passiveState: window.MitRepoAdapter.rules.createPassiveState(randomClass.id)
             };
         };
 
@@ -1096,7 +1097,7 @@
                 const index = playerNum === 1 ? activeP1IndexRef.current : activeP2IndexRef.current;
                 const list = playerNum === 1 ? p1MitsRef.current : p2MitsRef.current;
                 const mit = list?.[index];
-                const state = mit ? window.MITSGameRules.normalizePassiveState(mit) : null;
+                const state = mit ? window.MitRepoAdapter.rules.normalizePassiveState(mit) : null;
                 if (!mit || !state?.activeAbilityOpportunity) return null;
                 return {
                     playerNum,
@@ -1146,7 +1147,7 @@
                 const list = playerNum === 1 ? lists.p1 : lists.p2;
                 const mit = list?.[index];
                 if (!mit) return;
-                const state = window.MITSGameRules.normalizePassiveState(mit);
+                const state = window.MitRepoAdapter.rules.normalizePassiveState(mit);
                 if (state.activeAbilityOpportunity !== abilityId) {
                     combatAbilityPendingRef.current = null;
                     setCombatAbilityLock(null);
@@ -1254,7 +1255,7 @@
                 const lists = playerNum === 1 ? p1MitsRef.current : p2MitsRef.current;
                 const mit = lists?.[index];
                 if (!mit || !abilityId) return false;
-                const normalized = window.MITSGameRules.normalizePassiveState(mit);
+                const normalized = window.MitRepoAdapter.rules.normalizePassiveState(mit);
                 if (normalized.activeAbilityOpportunity !== abilityId || combatAbilityLock) return false;
 
                 combatAbilityPendingRef.current = { playerNum, index, abilityId };
@@ -1285,7 +1286,7 @@
                 const lists = playerNum === 1 ? p1MitsRef.current : p2MitsRef.current;
                 const mit = lists?.[index];
                 if (!mit || !abilityId) return false;
-                const normalized = window.MITSGameRules.normalizePassiveState(mit);
+                const normalized = window.MitRepoAdapter.rules.normalizePassiveState(mit);
                 if (normalized.activeAbilityOpportunity) return false;
 
                 const updatedMit = {
@@ -1325,7 +1326,7 @@
 
             const getAttackAbilityId = (mit, roll, hit) => {
                 const id = mit?.classData?.id;
-                const state = window.MITSGameRules.normalizePassiveState(mit);
+                const state = window.MitRepoAdapter.rules.normalizePassiveState(mit);
                 if (!hit) return null;
                 if (id === 'Normal1' && Number(roll) === Math.max(...(mit.attackNums || []))) return 'Normal1';
                 if (id === 'Resistente1' && Number(mit.currentHp) <= Number(mit.maxHp) / 2 && mit.attackNums?.includes(Number(roll))) return 'Resistente1';
@@ -1337,7 +1338,7 @@
 
             const getDefenseAbilityId = (mit, defenseResult, roll) => {
                 const id = mit?.classData?.id;
-                const state = window.MITSGameRules.normalizePassiveState(mit);
+                const state = window.MitRepoAdapter.rules.normalizePassiveState(mit);
                 const currentType = getFaceTypeForAbility(mit, roll, 'DEFENSE');
                 if (id === 'Agil1' && defenseResult.isEvadeNumber && defenseResult.damage <= 1) return 'Agil1';
                 if (id === 'Agil2' && defenseResult.isEvadeNumber && defenseResult.damage === 0) return 'Agil2';
@@ -1724,7 +1725,7 @@
                                 firebase.get(hostPresenceRef)
                             ]);
                             const room = roomSnapshot.exists() ? roomSnapshot.val() : null;
-                            if (!hostPresenceSnapshot.exists() || !MITSOnlineRoomLifecycle.isPublicRoomAvailable(
+                            if (!hostPresenceSnapshot.exists() || !window.MitRepoAdapter.lifecycle.isPublicRoomAvailable(
                                 listing, room, Date.now(), ONLINE_ROOM_TTL_MS
                             )) {
                                 await retirePublicRoomListing(code);
@@ -2166,7 +2167,7 @@
                     const startAttemptAt = Date.now();
                     const tx = await window.MITSFirebase.runTransaction(roomRef, current => {
                         if (!current || current.hostUid !== onlineUser.uid || current.status !== 'waiting') return;
-                        const expiryPatch = MITSOnlineRoomLifecycle.waitingRoomExpiryPatch(current, onlineUser.uid, startAttemptAt);
+                        const expiryPatch = window.MitRepoAdapter.lifecycle.waitingRoomExpiryPatch(current, onlineUser.uid, startAttemptAt);
                         if (expiryPatch) return { ...current, ...expiryPatch };
                         if (!current.guestUid) return;
                         return { ...current, status: 'building' };
@@ -2281,7 +2282,7 @@
                             setOnlineStatus('La sala no admite jugadores. Estado actual: ' + String(initialRoom.status || 'SIN ESTADO') + '. Crea otra.');
                             return;
                         }
-                        if (MITSOnlineRoomLifecycle.isWaitingRoomExpired(initialRoom, Date.now())) {
+                        if (window.MitRepoAdapter.lifecycle.isWaitingRoomExpired(initialRoom, Date.now())) {
                             setOnlineStatus('La sala expiró. Pide al anfitrión que cree una nueva.');
                             return;
                         }
@@ -2314,7 +2315,7 @@
                         (initialRoom && confirmedRoom.hostUid !== initialRoom.hostUid) ||
                         confirmedRoom.guestUid !== user.uid ||
                         !['waiting', 'building'].includes(confirmedRoom.status) ||
-                        MITSOnlineRoomLifecycle.isWaitingRoomExpired(confirmedRoom, Date.now())
+                        window.MitRepoAdapter.lifecycle.isWaitingRoomExpired(confirmedRoom, Date.now())
                     ) {
                         console.warn('La sala no confirmó la reserva del invitado:', {
                             roomCode: code,
@@ -2347,7 +2348,7 @@
                         try {
                             const claimedRef = window.MITSFirebase.ref(window.MITSFirebase.db, `rooms/${claimedRoomCode}`);
                             const releaseTx = await window.MITSFirebase.runTransaction(claimedRef, current => {
-                                const patch = MITSOnlineRoomLifecycle.explicitExitPatch(current, claimedRoomUid);
+                                const patch = window.MitRepoAdapter.lifecycle.explicitExitPatch(current, claimedRoomUid);
                                 if (!patch) return;
                                 return { ...current, ...patch };
                             });
@@ -2435,7 +2436,7 @@
                 const currentHp = Math.min(maxHp, Math.max(0, Math.floor(incomingHp)));
                 const rawName = typeof value.name === 'string' ? value.name.trim() : '';
                 const rawId = typeof value.id === 'string' ? value.id.trim() : '';
-                const passiveState = MITSGameRules.normalizePassiveState({
+                const passiveState = window.MitRepoAdapter.rules.normalizePassiveState({
                     classData,
                     passiveState: value.passiveState
                 });
@@ -2492,7 +2493,7 @@
                 const passiveInput = value.attackerPassiveState && typeof value.attackerPassiveState === 'object'
                     ? value.attackerPassiveState
                     : attacker?.passiveState;
-                const normalizedPassiveState = MITSGameRules.normalizePassiveState({
+                const normalizedPassiveState = window.MitRepoAdapter.rules.normalizePassiveState({
                     ...(attacker || {}),
                     passiveState: passiveInput
                 });
@@ -2592,7 +2593,7 @@
                     const isAvailable = !!listing &&
                         latestRoom.hostUid === ownerUid &&
                         latestRoom.isPublic === true &&
-                        MITSOnlineRoomLifecycle.isPublicRoomAvailable(
+                        window.MitRepoAdapter.lifecycle.isPublicRoomAvailable(
                             listing, latestRoom, Date.now(), ONLINE_ROOM_TTL_MS
                         ) &&
                         hostPresenceSnapshot.exists();
@@ -2671,7 +2672,7 @@
                 let currentOpponentUid = null;
                 let opponentPresenceKnown = false;
                 let opponentIsPresent = false;
-                const activeRoomStatuses = MITSOnlineRoomLifecycle.ACTIVE_ROOM_STATUSES;
+                const activeRoomStatuses = window.MitRepoAdapter.lifecycle.ACTIVE_ROOM_STATUSES;
 
                 const shouldMonitorOpponent = () => activeRoomStatuses.includes(currentRoomStatus) ||
                     (currentRoomStatus === 'waiting' && currentRoomHasGuest);
@@ -2703,7 +2704,7 @@
                         try {
                             const checkedAt = Date.now();
                             const tx = await firebase.runTransaction(roomRef, current => {
-                                const patch = MITSOnlineRoomLifecycle.waitingRoomExpiryPatch(current, localUid, checkedAt);
+                                const patch = window.MitRepoAdapter.lifecycle.waitingRoomExpiryPatch(current, localUid, checkedAt);
                                 if (!patch) return;
                                 return { ...current, ...patch };
                             });
@@ -2736,7 +2737,7 @@
                                 const opponentStillPresent = presence && typeof presence === 'object' &&
                                     !Array.isArray(presence) && Object.keys(presence).length > 0;
                                 if (opponentStillPresent) return;
-                                const patch = MITSOnlineRoomLifecycle.presenceTimeoutPatch(
+                                const patch = window.MitRepoAdapter.lifecycle.presenceTimeoutPatch(
                                     current, localPlayerNum, opponentNum
                                 );
                                 if (!patch) return;
@@ -3025,7 +3026,7 @@
                         currentHp: selectedClass.hp,
                         attackNums: [...currentDNums],
                         evadeNums: [...currentANums],
-                        passiveState: window.MITSGameRules.createPassiveState(selectedClass.id)
+                        passiveState: window.MitRepoAdapter.rules.createPassiveState(selectedClass.id)
                     };
 
                     if (berserkerRebuild) {
@@ -3049,7 +3050,7 @@
                                 const opponentKey = playerKey === 'p1Mits' ? 'p2Mits' : 'p1Mits';
                                 const updated = Array.isArray(room[playerKey]) ? [...room[playerKey]] : [];
                                 const original = updated[berserkerRebuild.index];
-                                const transformed = window.MITSGameRules.activateBerserkerSecondPhase(original, currentDNums, currentANums);
+                                const transformed = window.MitRepoAdapter.rules.activateBerserkerSecondPhase(original, currentDNums, currentANums);
                                 if (!transformed) return;
                                 updated[berserkerRebuild.index] = transformed;
                                 const opponents = clearOpponentTemporaryEffects(room[opponentKey]);
@@ -3076,7 +3077,7 @@
                             }
                         } else {
                             const list = berserkerRebuild.playerNum === 1 ? [...p1Mits] : [...p2Mits];
-                            const transformed = window.MITSGameRules.activateBerserkerSecondPhase(list[berserkerRebuild.index], currentDNums, currentANums);
+                            const transformed = window.MitRepoAdapter.rules.activateBerserkerSecondPhase(list[berserkerRebuild.index], currentDNums, currentANums);
                             if (!transformed) {
                                 setOnlineStatus('La distribución del dado no es válida.');
                                 return;
@@ -3111,7 +3112,7 @@
                         const roomRef = onlineRoomRef();
                         const tx = await window.MITSFirebase.runTransaction(roomRef, room => {
                             if (!room || !['building', 'waiting'].includes(room.status) ||
-                                (room.status === 'waiting' && MITSOnlineRoomLifecycle.isWaitingRoomExpired(room, Date.now()))) return;
+                                (room.status === 'waiting' && window.MitRepoAdapter.lifecycle.isWaitingRoomExpired(room, Date.now()))) return;
                             const playerKey = room.hostUid === user.uid ? 'p1Mits'
                                 : room.guestUid === user.uid ? 'p2Mits' : null;
                             if (!playerKey) return;
@@ -3211,7 +3212,7 @@
 
             // --- COMBAT LOGIC ---
             const passiveIndicators = (mit) => {
-                const state = window.MITSGameRules.normalizePassiveState(mit);
+                const state = window.MitRepoAdapter.rules.normalizePassiveState(mit);
                 const id = mit?.classData?.id;
                 const items = [];
                 if (id === 'Agil1') items.push(`Ultra Impulso: ${state.ultraCharges}/3`);
@@ -3230,7 +3231,7 @@
             };
 
             const clearOpponentTemporaryEffects = (mits) => (Array.isArray(mits) ? mits : [])
-                .map(mit => mit ? window.MITSGameRules.clearTemporaryPassiveEffects(mit) : mit);
+                .map(mit => mit ? window.MitRepoAdapter.rules.clearTemporaryPassiveEffects(mit) : mit);
 
             const normalizeMitForRender = (mit) => {
                 const source = sanitizeOnlineMit(mit) || {};
@@ -3250,7 +3251,7 @@
                     attackNums: Array.isArray(source.attackNums) ? source.attackNums : [],
                     evadeNums: Array.isArray(source.evadeNums) ? source.evadeNums : [],
                     classData,
-                    passiveState: MITSGameRules.normalizePassiveState({
+                    passiveState: window.MitRepoAdapter.rules.normalizePassiveState({
                         classData,
                         passiveState: source.passiveState
                     })
@@ -3267,7 +3268,7 @@
             const currentDefender = currentTurnPlayer === 1 ? activeP2Mit : activeP1Mit;
             const currentTurnMits = currentTurnPlayer === 1 ? p1Mits : p2Mits;
             const currentTurnActiveIndex = currentTurnPlayer === 1 ? activeP1Index : activeP2Index;
-            const availableMitIndex = window.MITSGameRules.findAvailableMitIndex(
+            const availableMitIndex = window.MitRepoAdapter.rules.findAvailableMitIndex(
                 currentTurnMits,
                 currentTurnActiveIndex
             );
@@ -3311,9 +3312,9 @@
                 setIsTurnProcessing(true);
                 const roll = Math.floor(Math.random() * 6) + 1;
                 executeRollAnimation(roll, () => {
-                    const turnStart = window.MITSGameRules.beginPassiveAttackTurn(currentAttacker);
+                    const turnStart = window.MitRepoAdapter.rules.beginPassiveAttackTurn(currentAttacker);
                     const attackerAtTurnStart = { ...currentAttacker, passiveState: turnStart.state };
-                    const passiveAttack = window.MITSGameRules.resolvePassiveAttack({ attacker: attackerAtTurnStart, roll });
+                    const passiveAttack = window.MitRepoAdapter.rules.resolvePassiveAttack({ attacker: attackerAtTurnStart, roll });
                     const isHit = passiveAttack.hit;
                     const attackStateWithHistory = updateAbilityFaceHistory(passiveAttack.state, attackerAtTurnStart, passiveAttack.roll, 'ATTACK');
                     const updatedAttackerMits = [...currentTurnMits];
@@ -3335,7 +3336,7 @@
                         const atkData = { success: true, damage: passiveAttack.damage, roll: passiveAttack.roll, unstoppable: passiveAttack.unstoppable, attackerPassiveState: attackStateWithHistory, counterChain: currentAttacker.passiveState?.counterSequence?.phase === 'SECOND' };
                         if (currentAttacker.passiveState?.counterSequence?.phase === 'FIRST') {
                             const defenderNum = currentTurnPlayer === 1 ? 2 : 1;
-                            const forcedResult = window.MITSGameRules.resolvePassiveDefense({ attacker: { ...currentAttacker, passiveState: passiveAttack.state }, defender: currentDefender, attackDamage: passiveAttack.damage, forceHit: true, allowCounterTrigger: false });
+                            const forcedResult = window.MitRepoAdapter.rules.resolvePassiveDefense({ attacker: { ...currentAttacker, passiveState: passiveAttack.state }, defender: currentDefender, attackDamage: passiveAttack.damage, forceHit: true, allowCounterTrigger: false });
                             const counterLog = [...combatLog, { type: 'attack_hit', text: `⚔️ Contraataque 1/2 de ${currentAttacker.name}: el rival no puede defenderse.` }];
                             setCombatLog(counterLog);
                             setCombatPhase('RESOLVING');
@@ -3434,7 +3435,7 @@
                 executeRollAnimation(roll, () => {
                     // Resolver el esquive con valores normalizados y una única fórmula.
                     // Solo un número que esté explícitamente en evadeNums puede reducir daño.
-                    const defenseResult = window.MITSGameRules.resolvePassiveDefense({
+                    const defenseResult = window.MitRepoAdapter.rules.resolvePassiveDefense({
                         attacker: { ...currentAttacker, passiveState: atkData?.attackerPassiveState || currentAttacker.passiveState },
                         defender: currentDefender,
                         attackDamage: atkData?.damage,
@@ -3540,7 +3541,7 @@
                     : 0;
 
                 if (defenderPlayerNum === 1) {
-                    const hpResult = window.MITSGameRules.resolveHpAfterDamage({
+                    const hpResult = window.MitRepoAdapter.rules.resolveHpAfterDamage({
                         currentHp: latestActiveP1Mit.currentHp,
                         maxHp: latestActiveP1Mit.maxHp,
                         damage: safeDamage
@@ -3550,7 +3551,7 @@
                     updatedP1 = [...latestP1Mits];
                     const defenderWithState = { ...latestActiveP1Mit, passiveState: passiveDefenseResult?.state || latestActiveP1Mit.passiveState };
                     const attackerMit = attackerPlayerNum === 1 ? latestActiveP1Mit : latestActiveP2Mit;
-                    const consequences = window.MITSGameRules.applyPassiveDamageConsequences({ attacker: { ...attackerMit, passiveState: passiveDefenseResult?.attackerState || attackerMit.passiveState }, defender: defenderWithState, hpLost, fullyDodged: passiveDefenseResult?.fullyDodged, shadowNullified: passiveDefenseResult?.shadowNullified });
+                    const consequences = window.MitRepoAdapter.rules.applyPassiveDamageConsequences({ attacker: { ...attackerMit, passiveState: passiveDefenseResult?.attackerState || attackerMit.passiveState }, defender: defenderWithState, hpLost, fullyDodged: passiveDefenseResult?.fullyDodged, shadowNullified: passiveDefenseResult?.shadowNullified });
                     consequences.events.forEach(event => publishFloatingEffect({ player: event.startsWith('Enfurecimiento') ? attackerPlayerNum : defenderPlayerNum, text: event, type: 'hit' }));
                     const counterState = newHp > 0 && passiveDefenseResult?.triggersCounter
                         ? { ...consequences.defenderState, counterSequence: { phase: 'FIRST', opponentPlayer: attackerPlayerNum } }
@@ -3560,7 +3561,7 @@
                     setP1Mits(updatedP1);
                     defeated = newHp === 0;
                 } else {
-                    const hpResult = window.MITSGameRules.resolveHpAfterDamage({
+                    const hpResult = window.MitRepoAdapter.rules.resolveHpAfterDamage({
                         currentHp: latestActiveP2Mit.currentHp,
                         maxHp: latestActiveP2Mit.maxHp,
                         damage: safeDamage
@@ -3570,7 +3571,7 @@
                     updatedP2 = [...latestP2Mits];
                     const defenderWithState = { ...latestActiveP2Mit, passiveState: passiveDefenseResult?.state || latestActiveP2Mit.passiveState };
                     const attackerMit = attackerPlayerNum === 1 ? latestActiveP1Mit : latestActiveP2Mit;
-                    const consequences = window.MITSGameRules.applyPassiveDamageConsequences({ attacker: { ...attackerMit, passiveState: passiveDefenseResult?.attackerState || attackerMit.passiveState }, defender: defenderWithState, hpLost, fullyDodged: passiveDefenseResult?.fullyDodged, shadowNullified: passiveDefenseResult?.shadowNullified });
+                    const consequences = window.MitRepoAdapter.rules.applyPassiveDamageConsequences({ attacker: { ...attackerMit, passiveState: passiveDefenseResult?.attackerState || attackerMit.passiveState }, defender: defenderWithState, hpLost, fullyDodged: passiveDefenseResult?.fullyDodged, shadowNullified: passiveDefenseResult?.shadowNullified });
                     consequences.events.forEach(event => publishFloatingEffect({ player: event.startsWith('Enfurecimiento') ? attackerPlayerNum : defenderPlayerNum, text: event, type: 'hit' }));
                     const counterState = newHp > 0 && passiveDefenseResult?.triggersCounter
                         ? { ...consequences.defenderState, counterSequence: { phase: 'FIRST', opponentPlayer: attackerPlayerNum } }
@@ -3602,7 +3603,7 @@
                 const destructorOpportunity = !defeated &&
                     Number(hpLost || 0) > 0 &&
                     attackerAfterDamage?.classData?.id === 'Dano1' &&
-                    !window.MITSGameRules.normalizePassiveState(attackerAfterDamage).activeAbilityOpportunity;
+                    !window.MitRepoAdapter.rules.normalizePassiveState(attackerAfterDamage).activeAbilityOpportunity;
 
                 if (gameMode === 'ONLINE') {
                     const nextLog = logOverride || combatLog;
@@ -3689,13 +3690,13 @@
                                 a: 1
                             },
                             passiveState: {
-                                ...window.MITSGameRules.createPassiveState('Resistente1'),
+                                ...window.MitRepoAdapter.rules.createPassiveState('Resistente1'),
                                 ...(defeatedMit?.passiveState || {}),
                                 passiveClassId: 'Resistente1',
                                 berserkerPhase: 1
                             }
                         };
-                        const phaseTwo = window.MITSGameRules.activateBerserkerSecondPhase(
+                        const phaseTwo = window.MitRepoAdapter.rules.activateBerserkerSecondPhase(
                             berserkerBase,
                             [chosen],
                             faces.filter(n => n !== chosen)
@@ -3751,11 +3752,11 @@
                     });
                 }
 
-                const reserveIndex = window.MITSGameRules.findAvailableMitIndex(
+                const reserveIndex = window.MitRepoAdapter.rules.findAvailableMitIndex(
                     updatedMits,
                     defeatedActiveIndex
                 );
-                const defeatResolution = window.MITSGameRules.resolveMitDefeat({
+                const defeatResolution = window.MitRepoAdapter.rules.resolveMitDefeat({
                     defeatedPlayer: playerNum,
                     hasReserve: reserveIndex !== null
                 });
@@ -3809,7 +3810,7 @@
 
                 const advanceList = (playerNum, list) => list.map(mit => {
                     if (!mit) return mit;
-                    const advanced = window.MITSGameRules.advancePassiveTurn(mit, {
+                    const advanced = window.MitRepoAdapter.rules.advancePassiveTurn(mit, {
                         opponentTurnEnded: playerWhoJustActed !== playerNum,
                         ownTurnEnded: playerWhoJustActed === playerNum
                     });
@@ -3931,9 +3932,9 @@
                 const roll = Math.floor(Math.random() * 6) + 1;
                 
                 executeRollAnimation(roll, () => {
-                    const turnStart = window.MITSGameRules.beginPassiveAttackTurn(aiMit);
+                    const turnStart = window.MitRepoAdapter.rules.beginPassiveAttackTurn(aiMit);
                     const attackerAtTurnStart = { ...aiMit, passiveState: turnStart.state };
-                    const passiveAttack = window.MITSGameRules.resolvePassiveAttack({ attacker: attackerAtTurnStart, roll });
+                    const passiveAttack = window.MitRepoAdapter.rules.resolvePassiveAttack({ attacker: attackerAtTurnStart, roll });
                     const isHit = passiveAttack.hit;
                     const updatedAiMits = [...latestP2Mits];
                     updatedAiMits[latestActiveP2Index] = { ...attackerAtTurnStart, passiveState: passiveAttack.state };
@@ -3947,7 +3948,7 @@
                         if (aiMit.passiveState?.counterSequence?.phase === 'FIRST') {
                             const latestP1Mits = p1MitsRef.current;
                             const latestActiveP1Mit = latestP1Mits[activeP1IndexRef.current] || {};
-                            const forcedResult = window.MITSGameRules.resolvePassiveDefense({ attacker: { ...aiMit, passiveState: passiveAttack.state }, defender: latestActiveP1Mit, attackDamage: passiveAttack.damage, forceHit: true, allowCounterTrigger: false });
+                            const forcedResult = window.MitRepoAdapter.rules.resolvePassiveDefense({ attacker: { ...aiMit, passiveState: passiveAttack.state }, defender: latestActiveP1Mit, attackDamage: passiveAttack.damage, forceHit: true, allowCounterTrigger: false });
                             const counterLog = [...combatLog, { type: 'attack_hit', text: `⚔️ Contraataque 1/2 de ${aiMit.name}: no puedes defenderte.` }];
                             setCombatLog(counterLog);
                             setCombatPhase('RESOLVING');
@@ -4062,15 +4063,15 @@
                         const roomRef = window.MITSFirebase.ref(window.MITSFirebase.db, `rooms/${finishedRoomCode}`);
                         const tx = await window.MITSFirebase.runTransaction(roomRef, current => {
                             if (!current) return;
-                            const patch = MITSOnlineRoomLifecycle.explicitExitPatch(current, user.uid);
+                            const patch = window.MitRepoAdapter.lifecycle.explicitExitPatch(current, user.uid);
                             if (patch?.status === 'player_left') return { ...current, ...patch };
 
                             // El botón aparece al entrar localmente en GAMEOVER.
                             // Si la transacción de resultado aún va en camino, esta
                             // salida gana la carrera y conserva el ganador calculado.
                             if (['battle', 'berserker_build'].includes(current.status)) {
-                                const playerNum = MITSOnlineRoomLifecycle.getPlayerNumber(current, user.uid);
-                                if (!playerNum || MITSOnlineRoomLifecycle.hasPlayerPresence(current, playerNum)) return;
+                                const playerNum = window.MitRepoAdapter.lifecycle.getPlayerNumber(current, user.uid);
+                                if (!playerNum || window.MitRepoAdapter.lifecycle.hasPlayerPresence(current, playerNum)) return;
                                 return {
                                     ...current,
                                     status: 'player_left',
@@ -4160,7 +4161,7 @@
                         const user = onlineUser || await firebase.ready;
                         const roomRef = firebase.ref(firebase.db, `rooms/${previousRoomCode}`);
                         const tx = await firebase.runTransaction(roomRef, current => {
-                            const patch = MITSOnlineRoomLifecycle.explicitExitPatch(current, user.uid);
+                            const patch = window.MitRepoAdapter.lifecycle.explicitExitPatch(current, user.uid);
                             if (!patch) return;
                             return { ...current, ...patch };
                         });
