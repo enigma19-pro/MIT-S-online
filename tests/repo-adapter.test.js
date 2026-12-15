@@ -62,8 +62,8 @@ test('adapter exposes and delegates every current game-rules API', () => {
     ];
 
     for (const method of methods) {
-        assert.equal(typeof adapter.rules[method], 'function', \`rules.\${method} must be exposed\`);
-        assert.equal(typeof rules[method], 'function', \`game-rules.js must export \${method}\`);
+        assert.equal(typeof adapter.rules[method], 'function', `rules.${method} must be exposed`);
+        assert.equal(typeof rules[method], 'function', `game-rules.js must export ${method}`);
     }
     assert.equal(adapter.rules.isSuccessfulAttack([4], 4), true);
     assert.equal(adapter.rules.PASSIVE_CLASS_IDS, rules.PASSIVE_CLASS_IDS);
@@ -88,8 +88,8 @@ test('adapter exposes and delegates every current room-lifecycle API', () => {
     ];
 
     for (const method of methods) {
-        assert.equal(typeof adapter.lifecycle[method], 'function', \`lifecycle.\${method} must be exposed\`);
-        assert.equal(typeof lifecycle[method], 'function', \`online-room-lifecycle.js must export \${method}\`);
+        assert.equal(typeof adapter.lifecycle[method], 'function', `lifecycle.${method} must be exposed`);
+        assert.equal(typeof lifecycle[method], 'function', `online-room-lifecycle.js must export ${method}`);
     }
     assert.equal(adapter.lifecycle.getPlayerNumber({ hostUid: 'host' }, 'host'), 1);
     assert.equal(adapter.lifecycle.ACTIVE_ROOM_STATUSES, lifecycle.ACTIVE_ROOM_STATUSES);
