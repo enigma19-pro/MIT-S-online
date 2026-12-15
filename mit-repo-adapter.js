@@ -21,7 +21,7 @@
             function requireGlobal(globalName, errorLabel) {
                 const mod = window[globalName];
                 if (!mod) {
-                    throw new Error(\`MitRepoAdapter: módulo requerido no disponible (\${errorLabel || globalName}).\`);
+                    throw new Error(`MitRepoAdapter: módulo requerido no disponible (${errorLabel || globalName}).`);
                 }
                 return mod;
             }
@@ -202,7 +202,7 @@
                         return getFirebase().ready;
                     },
                     playerPresenceRef(roomCode, playerNum, uid) {
-                        return this.ref(\`rooms/\${roomCode}/presence/player\${playerNum}/\${uid}\`);
+                        return this.ref(`rooms/${roomCode}/presence/player${playerNum}/${uid}`);
                     }
                 }
             };
