@@ -474,7 +474,7 @@
       }
     };
 
-root.MITSProcedural={MIT_ROSTER,MitRenderer};
+window.MITSProcedural={MIT_ROSTER,MitRenderer};
 function MITBattleArena({p1Mit,p2Mit,p1Name,p2Name,turn}){
  const canvasRef=React.useRef(null);
  React.useEffect(()=>{
