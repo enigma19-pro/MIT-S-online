@@ -25,6 +25,21 @@ test('the complete browser entrypoint JSX parses before deployment', () => {
     assert.doesNotMatch(compiled.code, /<\/?[A-Za-z][^>]*>/, 'compiled JavaScript must not retain JSX tags');
 });
 
+
+test('the procedural renderer parses and publishes its browser globals', () => {
+    const vm = require('node:vm');
+    const rendererPath = path.join(__dirname, '..', 'mit-procedural-renderer.js');
+    const renderer = fs.readFileSync(rendererPath, 'utf8');
+
+    assert.doesNotThrow(() => {
+        new vm.Script(renderer, { filename: 'mit-procedural-renderer.js' });
+    }, 'the procedural renderer must be valid browser JavaScript');
+
+    assert.match(renderer, /window\\.MITSProcedural\\s*=/);
+    assert.match(renderer, /window\\.MITBattleArena\\s*=/);
+    assert.doesNotMatch(renderer, /\\broot\\.MITSProcedural\\b/);
+});
+
 test('the browser entrypoint keeps its runtime dependencies in executable order', () => {
     const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
     const reactIndex = html.indexOf('react@18.3.1/umd/react.production.min.js');
@@ -33,6 +48,7 @@ test('the browser entrypoint keeps its runtime dependencies in executable order'
     const entryIndex = html.indexOf('<script type="text/babel">');
     const lifecycleIndex = html.indexOf('online-room-lifecycle.js');
     const rulesIndex = html.indexOf('game-rules.js');
+    const rendererIndex = html.indexOf('mit-procedural-renderer.js');
 
     for (const [name, index] of Object.entries({
         React: reactIndex,
@@ -40,6 +56,7 @@ test('the browser entrypoint keeps its runtime dependencies in executable order'
         Babel: babelIndex,
         'online lifecycle': lifecycleIndex,
         'game rules': rulesIndex,
+        'procedural renderer': rendererIndex,
         'JSX entrypoint': entryIndex
     })) {
         assert.notEqual(index, -1, name + ' script must be present');
@@ -50,6 +67,7 @@ test('the browser entrypoint keeps its runtime dependencies in executable order'
     assert.ok(babelIndex < entryIndex, 'Babel must load before the JSX entrypoint');
     assert.ok(lifecycleIndex < entryIndex, 'room lifecycle helpers must load before the app');
     assert.ok(rulesIndex < entryIndex, 'game rules must load before the app');
+    assert.ok(rulesIndex < rendererIndex && rendererIndex < entryIndex, 'procedural renderer must load after game rules and before the JSX app');
 });
 
 test('startup watchdog reports failed scripts instead of leaving an infinite loader', () => {
