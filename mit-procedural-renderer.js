@@ -1,9 +1,477 @@
+(function(window){\n'use strict';\n    const MIT_ROSTER = [
+      {
+        id: 'evasivo',
+        name: 'EVASIVO',
+        role: 'Interceptor Hipersónico',
+        hp: 10,
+        atk: 2,
+        def: 4,
+        primaryColor: '#38bdf8',
+        secondaryColor: '#e0f2fe',
+        glowColor: 'rgba(56, 189, 248, 0.55)',
+        personality: 'Calculador, impaciente y burlón. Opera milisegundos por delante de la percepción enemiga.',
+        lore: 'Cuando un núcleo de navegación orbital fue insertado en la Esfera estándar, la plataforma expulsó todo blindaje superfluo y desplegó alerones giroscópicos de plasma frío. Evasivo convierte la energía cinética rozada en sobrecarga ofensiva imparable.',
+        passiveName: 'Ultra Impulso',
+        passiveDesc: 'Carga +1 al recibir 0 o 1 de daño final. Al alcanzar 3 cargas, su siguiente ataque impacta automáticamente usando dos caras aleatorias del dado de ataque +1. No puede esquivarse, bloquearse, reducirse ni neutralizarse mediante invulnerabilidad (la bonificación de Muralla sigue aplicándose).',
+        specialName: 'Ruptura Mach-Zero',
+        specialDesc: 'Ejecuta un impacto de fase hiperveloz que ignora defensa estándar y otorga +1 carga de Ultra Impulso.',
+        unlockCondition: 'Esquivar un ataque o recibir 0 de daño',
+        minigameType: 'timing_ring',
+        minigameTitle: 'SINCRONÍA HIPERSÓNICA',
+        minigameHint: 'Detén el pulso orbital dentro de la zona cian brillante'
+      },
+      {
+        id: 'movil',
+        name: 'MÓVIL',
+        role: 'Espectro de Desfase',
+        hp: 15,
+        atk: 2,
+        def: 3,
+        primaryColor: '#a855f7',
+        secondaryColor: '#f3e8ff',
+        glowColor: 'rgba(168, 85, 247, 0.55)',
+        personality: 'Silencioso, impredecible y oportunista. Nunca permanece en el mismo plano espacial.',
+        lore: 'Forjado a partir de núcleos cuánticos experimentales, Móvil fragmenta la geometría de su Esfera en tres anillos desfasados. Cuando un proyectil atraviesa su silueta ilusoria, emerge desde las sombras con letalidad amplificada.',
+        passiveName: 'Sombra',
+        passiveDesc: 'Al esquivar completamente un ataque, obtiene invulnerabilidad hasta su siguiente turno y +2 de daño durante sus dos siguientes ataques. Después entra en enfriamiento de 1 turno propio.',
+        specialName: 'Salto Dimensional',
+        specialDesc: 'Golpea desde el plano etéreo y activa evasión táctica mejorada para el próximo turno.',
+        unlockCondition: 'Sacar 5 o 6 en cualquier dado',
+        minigameType: 'phase_nodes',
+        minigameTitle: 'ANCLAJE DE FASE',
+        minigameHint: 'Pulsa los 3 nodos espectrales antes de que se desvanezcan'
+      },
+      {
+        id: 'tecnico',
+        name: 'TÉCNICO',
+        role: 'Arquitecto de Precisión',
+        hp: 15,
+        atk: 2,
+        def: 2,
+        primaryColor: '#10b981',
+        secondaryColor: '#d1fae5',
+        glowColor: 'rgba(16, 185, 129, 0.55)',
+        personality: 'Metódico, analítico y perfeccionista. Cada turno es una variable optimizada.',
+        lore: 'Al acoplarse a la Esfera, este núcleo desplegó seis calibradores hexagonales y micro-drones de ensamblaje. Técnico reconfigura sus propios circuitos en pleno combate, apilando mejoras ofensivas y barreras modulares.',
+        passiveName: 'Útil',
+        passiveDesc: 'Puede acumular mejoras de ataque y defensa durante sus turnos (hasta 3 acumulaciones por atributo). Su defensa acumulada se conserva hasta recibir el siguiente ataque, reduciendo el daño en 1 por acumulación.',
+        specialName: 'Sobrecarga Modular',
+        specialDesc: 'Descarga energía calibrada y otorga +1 acumulación inmediata de Ataque y Defensa.',
+        unlockCondition: 'Acumular 2 mejoras o acertar 2 golpes',
+        minigameType: 'circuit_slider',
+        minigameTitle: 'CALIBRACIÓN DE FRECUENCIA',
+        minigameHint: 'Alinea el calibrador en el núcleo verde central'
+      },
+      {
+        id: 'versatil',
+        name: 'VERSÁTIL',
+        role: 'Núcleo Dual Adaptativo',
+        hp: 20,
+        atk: 2,
+        def: 1,
+        primaryColor: '#f59e0b',
+        secondaryColor: '#fef3c7',
+        glowColor: 'rgba(245, 158, 11, 0.55)',
+        personality: 'Equilibrado, astuto y camaleónico. Cambia de postura según la amenaza.',
+        lore: 'Diseñado con polaridad magnética reversible, Versátil invierte la arquitectura física de su Esfera en décimas de segundo: de una lanza carmesí perforante a un prisma defensivo de cobalto.',
+        passiveName: 'Adaptabilidad',
+        passiveDesc: 'Puede intercambiar sus estadísticas de ataque y defensa en cualquier momento de su turno mediante mutación estructural.',
+        specialName: 'Inversión Polar',
+        specialDesc: 'Ejecuta un ataque híbrido que suma tanto su Ataque como su Defensa actuales.',
+        unlockCondition: 'Intercambiar polaridad o empatar una tirada',
+        minigameType: 'polarity_hold',
+        minigameTitle: 'ESTABILIDAD BIPOLAR',
+        minigameHint: 'Mantén o pulsa el núcleo dentro de la franja dorada'
+      },
+      {
+        id: 'berserker',
+        name: 'BERSERKER',
+        role: 'Reactor de Furia Desatada',
+        hp: 20,
+        atk: 3,
+        def: 1,
+        primaryColor: '#ef4444',
+        secondaryColor: '#fee2e2',
+        glowColor: 'rgba(239, 68, 68, 0.6)',
+        personality: 'Feróz, indomable y temerario. Se niega a apagarse incluso con el núcleo fracturado.',
+        lore: 'El núcleo de Berserker sobrecalienta la Esfera hasta agrietar su carcasa, expulsando cuchillas de plasma dentado. Cuando sus sistemas colapsan por completo, su instinto primario fuerza una ignición terminal.',
+        passiveName: 'Último Instinto',
+        passiveDesc: 'Al morir por primera vez, activa una segunda fase con nueva distribución de dados, animación especial y el mensaje «una vez más...». Elimina estados que impidan su reactivación.',
+        specialName: 'Cataclismo Carmesí',
+        specialDesc: 'Sacrifica estabilidad térmica para desatar un impacto devastador con bonificación crítica.',
+        unlockCondition: 'Recibir daño o bajar del 50% de vida',
+        minigameType: 'rage_mash',
+        minigameTitle: 'IGNICIÓN DE NÚCLEO',
+        minigameHint: 'Pulsa repetidamente el reactor para llenar la sobrecarga'
+      },
+      {
+        id: 'muralla',
+        name: 'MURALLA',
+        role: 'Bastión Tectónico',
+        hp: 30,
+        atk: 2,
+        def: 1,
+        primaryColor: '#6366f1',
+        secondaryColor: '#e0e7ff',
+        glowColor: 'rgba(99, 102, 241, 0.55)',
+        personality: 'Estoico, inamovible y protector. Una fortaleza viviente de aleación densa.',
+        lore: 'Al reconocer este núcleo pesado, la Esfera condensó toda su masa en cuatro placas tectónicas entrelazadas. Cuanto más castigo soporta Muralla, más se compacta su revestimiento reactivo.',
+        passiveName: 'Revestimiento',
+        passiveDesc: 'Comienza reduciendo 2 puntos de daño recibido. Puede mejorar progresivamente hasta +3 al recibir golpes. Las acumulaciones disminuyen tras 3 turnos del oponente sin recibir daño.',
+        specialName: 'Impacto Sísmico',
+        specialDesc: 'Golpea con el peso de su blindaje, infligiendo daño adicional igual a su Revestimiento actual.',
+        unlockCondition: 'Bloquear o reducir daño con Revestimiento',
+        minigameType: 'bastion_lock',
+        minigameTitle: 'SELLADO TECTÓNICO',
+        minigameHint: 'Haz clic en las 3 placas de blindaje para sellarlas'
+      },
+      {
+        id: 'destructor',
+        name: 'DESTRUCTOR',
+        role: 'Artillería de Asedio',
+        hp: 15,
+        atk: 4,
+        def: 1,
+        primaryColor: '#f97316',
+        secondaryColor: '#ffedd5',
+        glowColor: 'rgba(249, 115, 22, 0.6)',
+        personality: 'Implacable, creciente y abrumador. Cada impacto alimenta su cañón de riel.',
+        lore: 'La Esfera se abre en horquillas electromagnéticas alrededor de un reactor inestable. Aunque inicia calibrando su potencia base en 1, cada impacto efectivo amplifica permanentemente su salida energética sin límite.',
+        passiveName: 'Enfurecimiento',
+        passiveDesc: 'Comienza causando 1 de daño base. Cada ataque exitoso que quite al menos 1 punto de vida incrementa permanentemente su daño en +1 (sin límite artificial de acumulaciones).',
+        specialName: 'Descarga de Riel Orbital',
+        specialDesc: 'Dispara un haz concentrado que aplica Enfurecimiento doble si logra herir al rival.',
+        unlockCondition: 'Infligir daño al oponente con éxito',
+        minigameType: 'reactor_bar',
+        minigameTitle: 'SOBRECARGA DE CAÑÓN',
+        minigameHint: 'Detén la barra en la zona naranja máxima sin pasar el límite'
+      },
+      {
+        id: 'duelista',
+        name: 'DUELISTA',
+        role: 'Maestro de Esgrima Láser',
+        hp: 20,
+        atk: 3,
+        def: 2,
+        primaryColor: '#ec4899',
+        secondaryColor: '#fce7f3',
+        glowColor: 'rgba(236, 72, 153, 0.55)',
+        personality: 'Honorable, elegante y letal al límite. Convierte la derrota inminente en victoria.',
+        lore: 'Equilibrado por un contrapeso pendular perfecto, Duelista transforma la Esfera en dos estoques de plasma coherente. Su programación de combate brilla cuando su integridad cae al borde del abismo.',
+        passiveName: 'Contraataque',
+        passiveDesc: 'Cuando recibe un golpe que lo deja con 0 o 1 de vida (sobreviviendo a 1 PV), puede contraatacar. El 1er contraataque no puede defenderse y hace perder el siguiente ataque rival. El 2do se defiende normal. Enfriamiento de 1 turno propio.',
+        specialName: 'Estocada Real',
+        specialDesc: 'Un corte quirúrgico de alta precisión con probabilidad crítica aumentada.',
+        unlockCondition: 'Impactar un golpe o activar Contraataque',
+        minigameType: 'parry_slash',
+        minigameTitle: 'ESTOQUE PERFECTO',
+        minigameHint: 'Pulsa justo cuando el destello cruce el centro de la hoja'
+      }
+    ];
 
-(function(root){
-'use strict';
-const source = "    const MIT_ROSTER = [\n      {\n        id: 'evasivo',\n        name: 'EVASIVO',\n        role: 'Interceptor Hipersónico',\n        hp: 10,\n        atk: 2,\n        def: 4,\n        primaryColor: '#38bdf8',\n        secondaryColor: '#e0f2fe',\n        glowColor: 'rgba(56, 189, 248, 0.55)',\n        personality: 'Calculador, impaciente y burlón. Opera milisegundos por delante de la percepción enemiga.',\n        lore: 'Cuando un núcleo de navegación orbital fue insertado en la Esfera estándar, la plataforma expulsó todo blindaje superfluo y desplegó alerones giroscópicos de plasma frío. Evasivo convierte la energía cinética rozada en sobrecarga ofensiva imparable.',\n        passiveName: 'Ultra Impulso',\n        passiveDesc: 'Carga +1 al recibir 0 o 1 de daño final. Al alcanzar 3 cargas, su siguiente ataque impacta automáticamente usando dos caras aleatorias del dado de ataque +1. No puede esquivarse, bloquearse, reducirse ni neutralizarse mediante invulnerabilidad (la bonificación de Muralla sigue aplicándose).',\n        specialName: 'Ruptura Mach-Zero',\n        specialDesc: 'Ejecuta un impacto de fase hiperveloz que ignora defensa estándar y otorga +1 carga de Ultra Impulso.',\n        unlockCondition: 'Esquivar un ataque o recibir 0 de daño',\n        minigameType: 'timing_ring',\n        minigameTitle: 'SINCRONÍA HIPERSÓNICA',\n        minigameHint: 'Detén el pulso orbital dentro de la zona cian brillante'\n      },\n      {\n        id: 'movil',\n        name: 'MÓVIL',\n        role: 'Espectro de Desfase',\n        hp: 15,\n        atk: 2,\n        def: 3,\n        primaryColor: '#a855f7',\n        secondaryColor: '#f3e8ff',\n        glowColor: 'rgba(168, 85, 247, 0.55)',\n        personality: 'Silencioso, impredecible y oportunista. Nunca permanece en el mismo plano espacial.',\n        lore: 'Forjado a partir de núcleos cuánticos experimentales, Móvil fragmenta la geometría de su Esfera en tres anillos desfasados. Cuando un proyectil atraviesa su silueta ilusoria, emerge desde las sombras con letalidad amplificada.',\n        passiveName: 'Sombra',\n        passiveDesc: 'Al esquivar completamente un ataque, obtiene invulnerabilidad hasta su siguiente turno y +2 de daño durante sus dos siguientes ataques. Después entra en enfriamiento de 1 turno propio.',\n        specialName: 'Salto Dimensional',\n        specialDesc: 'Golpea desde el plano etéreo y activa evasión táctica mejorada para el próximo turno.',\n        unlockCondition: 'Sacar 5 o 6 en cualquier dado',\n        minigameType: 'phase_nodes',\n        minigameTitle: 'ANCLAJE DE FASE',\n        minigameHint: 'Pulsa los 3 nodos espectrales antes de que se desvanezcan'\n      },\n      {\n        id: 'tecnico',\n        name: 'TÉCNICO',\n        role: 'Arquitecto de Precisión',\n        hp: 15,\n        atk: 2,\n        def: 2,\n        primaryColor: '#10b981',\n        secondaryColor: '#d1fae5',\n        glowColor: 'rgba(16, 185, 129, 0.55)',\n        personality: 'Metódico, analítico y perfeccionista. Cada turno es una variable optimizada.',\n        lore: 'Al acoplarse a la Esfera, este núcleo desplegó seis calibradores hexagonales y micro-drones de ensamblaje. Técnico reconfigura sus propios circuitos en pleno combate, apilando mejoras ofensivas y barreras modulares.',\n        passiveName: 'Útil',\n        passiveDesc: 'Puede acumular mejoras de ataque y defensa durante sus turnos (hasta 3 acumulaciones por atributo). Su defensa acumulada se conserva hasta recibir el siguiente ataque, reduciendo el daño en 1 por acumulación.',\n        specialName: 'Sobrecarga Modular',\n        specialDesc: 'Descarga energía calibrada y otorga +1 acumulación inmediata de Ataque y Defensa.',\n        unlockCondition: 'Acumular 2 mejoras o acertar 2 golpes',\n        minigameType: 'circuit_slider',\n        minigameTitle: 'CALIBRACIÓN DE FRECUENCIA',\n        minigameHint: 'Alinea el calibrador en el núcleo verde central'\n      },\n      {\n        id: 'versatil',\n        name: 'VERSÁTIL',\n        role: 'Núcleo Dual Adaptativo',\n        hp: 20,\n        atk: 2,\n        def: 1,\n        primaryColor: '#f59e0b',\n        secondaryColor: '#fef3c7',\n        glowColor: 'rgba(245, 158, 11, 0.55)',\n        personality: 'Equilibrado, astuto y camaleónico. Cambia de postura según la amenaza.',\n        lore: 'Diseñado con polaridad magnética reversible, Versátil invierte la arquitectura física de su Esfera en décimas de segundo: de una lanza carmesí perforante a un prisma defensivo de cobalto.',\n        passiveName: 'Adaptabilidad',\n        passiveDesc: 'Puede intercambiar sus estadísticas de ataque y defensa en cualquier momento de su turno mediante mutación estructural.',\n        specialName: 'Inversión Polar',\n        specialDesc: 'Ejecuta un ataque híbrido que suma tanto su Ataque como su Defensa actuales.',\n        unlockCondition: 'Intercambiar polaridad o empatar una tirada',\n        minigameType: 'polarity_hold',\n        minigameTitle: 'ESTABILIDAD BIPOLAR',\n        minigameHint: 'Mantén o pulsa el núcleo dentro de la franja dorada'\n      },\n      {\n        id: 'berserker',\n        name: 'BERSERKER',\n        role: 'Reactor de Furia Desatada',\n        hp: 20,\n        atk: 3,\n        def: 1,\n        primaryColor: '#ef4444',\n        secondaryColor: '#fee2e2',\n        glowColor: 'rgba(239, 68, 68, 0.6)',\n        personality: 'Feróz, indomable y temerario. Se niega a apagarse incluso con el núcleo fracturado.',\n        lore: 'El núcleo de Berserker sobrecalienta la Esfera hasta agrietar su carcasa, expulsando cuchillas de plasma dentado. Cuando sus sistemas colapsan por completo, su instinto primario fuerza una ignición terminal.',\n        passiveName: 'Último Instinto',\n        passiveDesc: 'Al morir por primera vez, activa una segunda fase con nueva distribución de dados, animación especial y el mensaje «una vez más...». Elimina estados que impidan su reactivación.',\n        specialName: 'Cataclismo Carmesí',\n        specialDesc: 'Sacrifica estabilidad térmica para desatar un impacto devastador con bonificación crítica.',\n        unlockCondition: 'Recibir daño o bajar del 50% de vida',\n        minigameType: 'rage_mash',\n        minigameTitle: 'IGNICIÓN DE NÚCLEO',\n        minigameHint: 'Pulsa repetidamente el reactor para llenar la sobrecarga'\n      },\n      {\n        id: 'muralla',\n        name: 'MURALLA',\n        role: 'Bastión Tectónico',\n        hp: 30,\n        atk: 2,\n        def: 1,\n        primaryColor: '#6366f1',\n        secondaryColor: '#e0e7ff',\n        glowColor: 'rgba(99, 102, 241, 0.55)',\n        personality: 'Estoico, inamovible y protector. Una fortaleza viviente de aleación densa.',\n        lore: 'Al reconocer este núcleo pesado, la Esfera condensó toda su masa en cuatro placas tectónicas entrelazadas. Cuanto más castigo soporta Muralla, más se compacta su revestimiento reactivo.',\n        passiveName: 'Revestimiento',\n        passiveDesc: 'Comienza reduciendo 2 puntos de daño recibido. Puede mejorar progresivamente hasta +3 al recibir golpes. Las acumulaciones disminuyen tras 3 turnos del oponente sin recibir daño.',\n        specialName: 'Impacto Sísmico',\n        specialDesc: 'Golpea con el peso de su blindaje, infligiendo daño adicional igual a su Revestimiento actual.',\n        unlockCondition: 'Bloquear o reducir daño con Revestimiento',\n        minigameType: 'bastion_lock',\n        minigameTitle: 'SELLADO TECTÓNICO',\n        minigameHint: 'Haz clic en las 3 placas de blindaje para sellarlas'\n      },\n      {\n        id: 'destructor',\n        name: 'DESTRUCTOR',\n        role: 'Artillería de Asedio',\n        hp: 15,\n        atk: 4,\n        def: 1,\n        primaryColor: '#f97316',\n        secondaryColor: '#ffedd5',\n        glowColor: 'rgba(249, 115, 22, 0.6)',\n        personality: 'Implacable, creciente y abrumador. Cada impacto alimenta su cañón de riel.',\n        lore: 'La Esfera se abre en horquillas electromagnéticas alrededor de un reactor inestable. Aunque inicia calibrando su potencia base en 1, cada impacto efectivo amplifica permanentemente su salida energética sin límite.',\n        passiveName: 'Enfurecimiento',\n        passiveDesc: 'Comienza causando 1 de daño base. Cada ataque exitoso que quite al menos 1 punto de vida incrementa permanentemente su daño en +1 (sin límite artificial de acumulaciones).',\n        specialName: 'Descarga de Riel Orbital',\n        specialDesc: 'Dispara un haz concentrado que aplica Enfurecimiento doble si logra herir al rival.',\n        unlockCondition: 'Infligir daño al oponente con éxito',\n        minigameType: 'reactor_bar',\n        minigameTitle: 'SOBRECARGA DE CAÑÓN',\n        minigameHint: 'Detén la barra en la zona naranja máxima sin pasar el límite'\n      },\n      {\n        id: 'duelista',\n        name: 'DUELISTA',\n        role: 'Maestro de Esgrima Láser',\n        hp: 20,\n        atk: 3,\n        def: 2,\n        primaryColor: '#ec4899',\n        secondaryColor: '#fce7f3',\n        glowColor: 'rgba(236, 72, 153, 0.55)',\n        personality: 'Honorable, elegante y letal al límite. Convierte la derrota inminente en victoria.',\n        lore: 'Equilibrado por un contrapeso pendular perfecto, Duelista transforma la Esfera en dos estoques de plasma coherente. Su programación de combate brilla cuando su integridad cae al borde del abismo.',\n        passiveName: 'Contraataque',\n        passiveDesc: 'Cuando recibe un golpe que lo deja con 0 o 1 de vida (sobreviviendo a 1 PV), puede contraatacar. El 1er contraataque no puede defenderse y hace perder el siguiente ataque rival. El 2do se defiende normal. Enfriamiento de 1 turno propio.',\n        specialName: 'Estocada Real',\n        specialDesc: 'Un corte quirúrgico de alta precisión con probabilidad crítica aumentada.',\n        unlockCondition: 'Impactar un golpe o activar Contraataque',\n        minigameType: 'parry_slash',\n        minigameTitle: 'ESTOQUE PERFECTO',\n        minigameHint: 'Pulsa justo cuando el destello cruce el centro de la hoja'\n      }\n    ];\n\n    /* ============================================================================\n       3. RENDERIZADOR PROCEDURAL DE MITs (CANVAS 2D DE ALTA CALIDAD CON ANIMACIONES)\n       ============================================================================ */\n    const MitRenderer = {\n      drawMit(ctx, mitId, x, y, radius, time, animState = 'idle', facing = 1, extra = {}) {\n        const mit = MIT_ROSTER.find(m => m.id === mitId) || MIT_ROSTER[0];\n        ctx.save();\n        ctx.translate(x, y);\n\n        // Animaciones de estado (idle, attack, hit, passive, berserk)\n        let offsetX = 0;\n        let offsetY = Math.sin(time * 2.8) * (radius * 0.08);\n        let scaleX = 1;\n        let scaleY = 1;\n        let rot = 0;\n\n        if (animState === 'attack') {\n          const p = Math.sin((time * 14) % Math.PI);\n          offsetX = facing * radius * 0.65 * p;\n          scaleX = 1 + 0.14 * p;\n          scaleY = 1 - 0.08 * p;\n        } else if (animState === 'hit') {\n          offsetX = -facing * Math.sin(time * 45) * (radius * 0.18);\n          scaleX = 0.88;\n          scaleY = 1.12;\n        } else if (animState === 'passive' || animState === 'berserk') {\n          const pulse = Math.sin(time * 10) * 0.12;\n          scaleX = 1 + pulse;\n          scaleY = 1 + pulse;\n          rot = time * 1.5;\n        }\n\n        ctx.translate(offsetX, offsetY);\n        ctx.scale(facing * scaleX, scaleY);\n\n        const isBerserkP2 = mitId === 'berserker' && extra.berserkPhase2;\n        const primary = isBerserkP2 ? '#ff2a55' : (mitId === 'versatil' && extra.swapped ? '#38bdf8' : mit.primaryColor);\n        const secondary = isBerserkP2 ? '#fde047' : mit.secondaryColor;\n\n        // Aura ambiental bajo la Esfera\n        const auraGrad = ctx.createRadialGradient(0, 0, radius * 0.15, 0, 0, radius * 1.45);\n        auraGrad.addColorStop(0, primary + '55');\n        auraGrad.addColorStop(0.6, primary + '18');\n        auraGrad.addColorStop(1, 'transparent');\n        ctx.fillStyle = auraGrad;\n        ctx.beginPath();\n        ctx.arc(0, 0, radius * 1.45, 0, Math.PI * 2);\n        ctx.fill();\n\n        // Sombra proyectada en la plataforma\n        ctx.save();\n        ctx.translate(0, radius * 1.18 - offsetY * 0.4);\n        ctx.scale(1, 0.24);\n        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';\n        ctx.beginPath();\n        ctx.arc(0, 0, radius * 0.85, 0, Math.PI * 2);\n        ctx.fill();\n        ctx.restore();\n\n        // Silueta física específica de cada MIT alrededor de su plataforma Esfera\n        ctx.strokeStyle = primary;\n        ctx.fillStyle = '#0b1224';\n        ctx.lineWidth = Math.max(2, radius * 0.055);\n\n        switch (mitId) {\n          case 'evasivo': {\n            // Alerones aerodinámicos dobles barridos hacia atrás + estela giroscópica\n            for (let i = 1; i <= 2; i++) {\n              ctx.save();\n              ctx.globalAlpha = 0.22 / i;\n              ctx.translate(-i * radius * 0.22, 0);\n              this.drawBaseSphere(ctx, radius * 0.62, primary, secondary, time);\n              ctx.restore();\n            }\n            ctx.save();\n            ctx.rotate(Math.sin(time * 4) * 0.08);\n            ctx.fillStyle = '#0f172a';\n            ctx.beginPath();\n            ctx.moveTo(radius * 0.4, -radius * 0.18);\n            ctx.lineTo(-radius * 1.15, -radius * 0.85);\n            ctx.lineTo(-radius * 0.65, -radius * 0.15);\n            ctx.closePath();\n            ctx.fill();\n            ctx.stroke();\n\n            ctx.beginPath();\n            ctx.moveTo(radius * 0.4, radius * 0.18);\n            ctx.lineTo(-radius * 1.15, radius * 0.85);\n            ctx.lineTo(-radius * 0.65, radius * 0.15);\n            ctx.closePath();\n            ctx.fill();\n            ctx.stroke();\n            ctx.restore();\n            this.drawBaseSphere(ctx, radius * 0.64, primary, secondary, time);\n            break;\n          }\n\n          case 'movil': {\n            // Tres anillos orbitales desfasados flotando alrededor de un núcleo etéreo\n            for (let r = 0; r < 3; r++) {\n              ctx.save();\n              ctx.rotate(time * (1.8 + r * 0.6) + (r * Math.PI) / 3);\n              ctx.scale(1, 0.38);\n              ctx.strokeStyle = r === 1 ? secondary : primary;\n              ctx.lineWidth = radius * 0.05;\n              ctx.beginPath();\n              ctx.arc(0, 0, radius * (0.95 - r * 0.08), 0, Math.PI * 2);\n              ctx.stroke();\n              ctx.restore();\n            }\n            this.drawBaseSphere(ctx, radius * 0.56, primary, secondary, time * 1.5);\n            break;\n          }\n\n          case 'tecnico': {\n            // Chasis hexagonal con 3 micro-drones calibradores orbitando\n            ctx.save();\n            ctx.rotate(time * 0.5);\n            ctx.beginPath();\n            for (let i = 0; i < 6; i++) {\n              const ang = (i * Math.PI) / 3;\n              const px = Math.cos(ang) * radius * 0.88;\n              const py = Math.sin(ang) * radius * 0.88;\n              if (i === 0) ctx.moveTo(px, py);\n              else ctx.lineTo(px, py);\n            }\n            ctx.closePath();\n            ctx.fillStyle = '#09151e';\n            ctx.fill();\n            ctx.stroke();\n            ctx.restore();\n\n            for (let d = 0; d < 3; d++) {\n              const a = time * 2.4 + (d * Math.PI * 2) / 3;\n              const dx = Math.cos(a) * radius * 1.05;\n              const dy = Math.sin(a) * radius * 1.05;\n              ctx.fillStyle = secondary;\n              ctx.beginPath();\n              ctx.arc(dx, dy, radius * 0.1, 0, Math.PI * 2);\n              ctx.fill();\n            }\n            this.drawBaseSphere(ctx, radius * 0.6, primary, secondary, time);\n            break;\n          }\n\n          case 'versatil': {\n            // Esfera bipolar: mitad cuchilla angular ofensiva, mitad escudo curvo\n            const swapped = !!extra.swapped;\n            ctx.save();\n            if (swapped) ctx.rotate(Math.PI);\n            // Ala cuchilla frontal\n            ctx.fillStyle = '#1e1b2e';\n            ctx.beginPath();\n            ctx.moveTo(radius * 0.2, -radius * 0.78);\n            ctx.lineTo(radius * 1.15, 0);\n            ctx.lineTo(radius * 0.2, radius * 0.78);\n            ctx.closePath();\n            ctx.fill();\n            ctx.stroke();\n            // Arco escudo posterior\n            ctx.strokeStyle = swapped ? '#f59e0b' : '#38bdf8';\n            ctx.lineWidth = radius * 0.11;\n            ctx.beginPath();\n            ctx.arc(-radius * 0.1, 0, radius * 0.86, Math.PI * 0.65, Math.PI * 1.35);\n            ctx.stroke();\n            ctx.restore();\n            this.drawBaseSphere(ctx, radius * 0.64, primary, secondary, time);\n            break;\n          }\n\n          case 'berserker': {\n            // Placas dentadas agresivas y respiraderos de magma / Fase 2 ígnea\n            const spikes = isBerserkP2 ? 8 : 6;\n            ctx.save();\n            ctx.rotate(rot + Math.sin(time * 6) * 0.06);\n            for (let i = 0; i < spikes; i++) {\n              const a = (i * Math.PI * 2) / spikes;\n              ctx.save();\n              ctx.rotate(a);\n              ctx.fillStyle = isBerserkP2 ? '#450a0a' : '#1f1018';\n              ctx.beginPath();\n              ctx.moveTo(radius * 0.55, -radius * 0.18);\n              ctx.lineTo(radius * (isBerserkP2 ? 1.22 : 1.06), 0);\n              ctx.lineTo(radius * 0.55, radius * 0.18);\n              ctx.closePath();\n              ctx.fill();\n              ctx.stroke();\n              ctx.restore();\n            }\n            ctx.restore();\n            this.drawBaseSphere(ctx, radius * 0.68, primary, secondary, time * 2);\n            break;\n          }\n\n          case 'muralla': {\n            // Bastión masivo con 4 escudos tectónicos entrelazados\n            ctx.fillStyle = '#111633';\n            const shieldOffsets = [\n              [-radius * 0.55, -radius * 0.55],\n              [radius * 0.2, -radius * 0.62],\n              [-radius * 0.55, radius * 0.15],\n              [radius * 0.2, radius * 0.15]\n            ];\n            shieldOffsets.forEach(([sx, sy], idx) => {\n              const pulse = Math.sin(time * 2 + idx) * 2;\n              ctx.beginPath();\n              ctx.roundRect(sx + pulse, sy, radius * 0.58, radius * 0.52, 6);\n              ctx.fill();\n              ctx.stroke();\n            });\n            this.drawBaseSphere(ctx, radius * 0.66, primary, secondary, time * 0.7);\n            break;\n          }\n\n          case 'destructor': {\n            // Horquillas de cañón de riel pesado apuntando al frente + reactor inestable\n            ctx.fillStyle = '#1c1410';\n            // Riel superior\n            ctx.beginPath();\n            ctx.rect(-radius * 0.35, -radius * 0.68, radius * 1.48, radius * 0.24);\n            ctx.fill();\n            ctx.stroke();\n            // Riel inferior\n            ctx.beginPath();\n            ctx.rect(-radius * 0.35, radius * 0.44, radius * 1.48, radius * 0.24);\n            ctx.fill();\n            ctx.stroke();\n            // Haz energético entre rieles\n            const beamAlpha = 0.35 + Math.sin(time * 8) * 0.2;\n            ctx.fillStyle = `rgba(249, 115, 22, ${beamAlpha})`;\n            ctx.fillRect(radius * 0.3, -radius * 0.16, radius * 0.85, radius * 0.32);\n\n            this.drawBaseSphere(ctx, radius * 0.68, primary, secondary, time * 1.8);\n            break;\n          }\n\n          case 'duelista': {\n            // Estoques gemelos de plasma elegante y contrapeso pendular\n            ctx.save();\n            ctx.rotate(Math.sin(time * 3.2) * 0.12);\n            // Estoque principal\n            ctx.strokeStyle = secondary;\n            ctx.lineWidth = radius * 0.07;\n            ctx.beginPath();\n            ctx.moveTo(radius * 0.2, -radius * 0.22);\n            ctx.lineTo(radius * 1.32, -radius * 0.34);\n            ctx.stroke();\n\n            ctx.strokeStyle = primary;\n            ctx.beginPath();\n            ctx.moveTo(radius * 0.15, radius * 0.25);\n            ctx.lineTo(radius * 1.15, radius * 0.42);\n            ctx.stroke();\n\n            // Guarda de esgrima\n            ctx.beginPath();\n            ctx.arc(radius * 0.35, 0, radius * 0.55, -Math.PI * 0.4, Math.PI * 0.4);\n            ctx.stroke();\n            ctx.restore();\n\n            this.drawBaseSphere(ctx, radius * 0.62, primary, secondary, time);\n            break;\n          }\n        }\n\n        ctx.restore();\n      },\n\n      drawBaseSphere(ctx, r, primary, secondary, time) {\n        // Plataforma Esfera universal con núcleo luminoso interno\n        const grad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r);\n        grad.addColorStop(0, '#1e293b');\n        grad.addColorStop(0.75, '#090d1a');\n        grad.addColorStop(1, primary);\n\n        ctx.fillStyle = grad;\n        ctx.strokeStyle = primary;\n        ctx.lineWidth = Math.max(2, r * 0.08);\n        ctx.beginPath();\n        ctx.arc(0, 0, r, 0, Math.PI * 2);\n        ctx.fill();\n        ctx.stroke();\n\n        // Anillo ecuador de la Esfera\n        ctx.strokeStyle = secondary + '88';\n        ctx.lineWidth = Math.max(1.5, r * 0.045);\n        ctx.beginPath();\n        ctx.ellipse(0, 0, r * 0.92, r * 0.28, 0, 0, Math.PI * 2);\n        ctx.stroke();\n\n        // Núcleo interior pulsante\n        const corePulse = r * (0.32 + Math.sin(time * 5) * 0.04);\n        const coreGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, corePulse * 1.4);\n        coreGrad.addColorStop(0, '#ffffff');\n        coreGrad.addColorStop(0.45, secondary);\n        coreGrad.addColorStop(1, primary + '00');\n        ctx.fillStyle = coreGrad;\n        ctx.beginPath();\n        ctx.arc(0, 0, corePulse * 1.4, 0, Math.PI * 2);\n        ctx.fill();\n      }\n    };";
-const api = new Function(source + "\nreturn { MIT_ROSTER, MitRenderer };")();
-root.MITSProcedural = api;
+    /* ============================================================================
+       3. RENDERIZADOR PROCEDURAL DE MITs (CANVAS 2D DE ALTA CALIDAD CON ANIMACIONES)
+       ============================================================================ */
+    const MitRenderer = {
+      drawMit(ctx, mitId, x, y, radius, time, animState = 'idle', facing = 1, extra = {}) {
+        const mit = MIT_ROSTER.find(m => m.id === mitId) || MIT_ROSTER[0];
+        ctx.save();
+        ctx.translate(x, y);
+
+        // Animaciones de estado (idle, attack, hit, passive, berserk)
+        let offsetX = 0;
+        let offsetY = Math.sin(time * 2.8) * (radius * 0.08);
+        let scaleX = 1;
+        let scaleY = 1;
+        let rot = 0;
+
+        if (animState === 'attack') {
+          const p = Math.sin((time * 14) % Math.PI);
+          offsetX = facing * radius * 0.65 * p;
+          scaleX = 1 + 0.14 * p;
+          scaleY = 1 - 0.08 * p;
+        } else if (animState === 'hit') {
+          offsetX = -facing * Math.sin(time * 45) * (radius * 0.18);
+          scaleX = 0.88;
+          scaleY = 1.12;
+        } else if (animState === 'passive' || animState === 'berserk') {
+          const pulse = Math.sin(time * 10) * 0.12;
+          scaleX = 1 + pulse;
+          scaleY = 1 + pulse;
+          rot = time * 1.5;
+        }
+
+        ctx.translate(offsetX, offsetY);
+        ctx.scale(facing * scaleX, scaleY);
+
+        const isBerserkP2 = mitId === 'berserker' && extra.berserkPhase2;
+        const primary = isBerserkP2 ? '#ff2a55' : (mitId === 'versatil' && extra.swapped ? '#38bdf8' : mit.primaryColor);
+        const secondary = isBerserkP2 ? '#fde047' : mit.secondaryColor;
+
+        // Aura ambiental bajo la Esfera
+        const auraGrad = ctx.createRadialGradient(0, 0, radius * 0.15, 0, 0, radius * 1.45);
+        auraGrad.addColorStop(0, primary + '55');
+        auraGrad.addColorStop(0.6, primary + '18');
+        auraGrad.addColorStop(1, 'transparent');
+        ctx.fillStyle = auraGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Sombra proyectada en la plataforma
+        ctx.save();
+        ctx.translate(0, radius * 1.18 - offsetY * 0.4);
+        ctx.scale(1, 0.24);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Silueta física específica de cada MIT alrededor de su plataforma Esfera
+        ctx.strokeStyle = primary;
+        ctx.fillStyle = '#0b1224';
+        ctx.lineWidth = Math.max(2, radius * 0.055);
+
+        switch (mitId) {
+          case 'evasivo': {
+            // Alerones aerodinámicos dobles barridos hacia atrás + estela giroscópica
+            for (let i = 1; i <= 2; i++) {
+              ctx.save();
+              ctx.globalAlpha = 0.22 / i;
+              ctx.translate(-i * radius * 0.22, 0);
+              this.drawBaseSphere(ctx, radius * 0.62, primary, secondary, time);
+              ctx.restore();
+            }
+            ctx.save();
+            ctx.rotate(Math.sin(time * 4) * 0.08);
+            ctx.fillStyle = '#0f172a';
+            ctx.beginPath();
+            ctx.moveTo(radius * 0.4, -radius * 0.18);
+            ctx.lineTo(-radius * 1.15, -radius * 0.85);
+            ctx.lineTo(-radius * 0.65, -radius * 0.15);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(radius * 0.4, radius * 0.18);
+            ctx.lineTo(-radius * 1.15, radius * 0.85);
+            ctx.lineTo(-radius * 0.65, radius * 0.15);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+            this.drawBaseSphere(ctx, radius * 0.64, primary, secondary, time);
+            break;
+          }
+
+          case 'movil': {
+            // Tres anillos orbitales desfasados flotando alrededor de un núcleo etéreo
+            for (let r = 0; r < 3; r++) {
+              ctx.save();
+              ctx.rotate(time * (1.8 + r * 0.6) + (r * Math.PI) / 3);
+              ctx.scale(1, 0.38);
+              ctx.strokeStyle = r === 1 ? secondary : primary;
+              ctx.lineWidth = radius * 0.05;
+              ctx.beginPath();
+              ctx.arc(0, 0, radius * (0.95 - r * 0.08), 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+            this.drawBaseSphere(ctx, radius * 0.56, primary, secondary, time * 1.5);
+            break;
+          }
+
+          case 'tecnico': {
+            // Chasis hexagonal con 3 micro-drones calibradores orbitando
+            ctx.save();
+            ctx.rotate(time * 0.5);
+            ctx.beginPath();
+            for (let i = 0; i < 6; i++) {
+              const ang = (i * Math.PI) / 3;
+              const px = Math.cos(ang) * radius * 0.88;
+              const py = Math.sin(ang) * radius * 0.88;
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fillStyle = '#09151e';
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+
+            for (let d = 0; d < 3; d++) {
+              const a = time * 2.4 + (d * Math.PI * 2) / 3;
+              const dx = Math.cos(a) * radius * 1.05;
+              const dy = Math.sin(a) * radius * 1.05;
+              ctx.fillStyle = secondary;
+              ctx.beginPath();
+              ctx.arc(dx, dy, radius * 0.1, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            this.drawBaseSphere(ctx, radius * 0.6, primary, secondary, time);
+            break;
+          }
+
+          case 'versatil': {
+            // Esfera bipolar: mitad cuchilla angular ofensiva, mitad escudo curvo
+            const swapped = !!extra.swapped;
+            ctx.save();
+            if (swapped) ctx.rotate(Math.PI);
+            // Ala cuchilla frontal
+            ctx.fillStyle = '#1e1b2e';
+            ctx.beginPath();
+            ctx.moveTo(radius * 0.2, -radius * 0.78);
+            ctx.lineTo(radius * 1.15, 0);
+            ctx.lineTo(radius * 0.2, radius * 0.78);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            // Arco escudo posterior
+            ctx.strokeStyle = swapped ? '#f59e0b' : '#38bdf8';
+            ctx.lineWidth = radius * 0.11;
+            ctx.beginPath();
+            ctx.arc(-radius * 0.1, 0, radius * 0.86, Math.PI * 0.65, Math.PI * 1.35);
+            ctx.stroke();
+            ctx.restore();
+            this.drawBaseSphere(ctx, radius * 0.64, primary, secondary, time);
+            break;
+          }
+
+          case 'berserker': {
+            // Placas dentadas agresivas y respiraderos de magma / Fase 2 ígnea
+            const spikes = isBerserkP2 ? 8 : 6;
+            ctx.save();
+            ctx.rotate(rot + Math.sin(time * 6) * 0.06);
+            for (let i = 0; i < spikes; i++) {
+              const a = (i * Math.PI * 2) / spikes;
+              ctx.save();
+              ctx.rotate(a);
+              ctx.fillStyle = isBerserkP2 ? '#450a0a' : '#1f1018';
+              ctx.beginPath();
+              ctx.moveTo(radius * 0.55, -radius * 0.18);
+              ctx.lineTo(radius * (isBerserkP2 ? 1.22 : 1.06), 0);
+              ctx.lineTo(radius * 0.55, radius * 0.18);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+            ctx.restore();
+            this.drawBaseSphere(ctx, radius * 0.68, primary, secondary, time * 2);
+            break;
+          }
+
+          case 'muralla': {
+            // Bastión masivo con 4 escudos tectónicos entrelazados
+            ctx.fillStyle = '#111633';
+            const shieldOffsets = [
+              [-radius * 0.55, -radius * 0.55],
+              [radius * 0.2, -radius * 0.62],
+              [-radius * 0.55, radius * 0.15],
+              [radius * 0.2, radius * 0.15]
+            ];
+            shieldOffsets.forEach(([sx, sy], idx) => {
+              const pulse = Math.sin(time * 2 + idx) * 2;
+              ctx.beginPath();
+              ctx.roundRect(sx + pulse, sy, radius * 0.58, radius * 0.52, 6);
+              ctx.fill();
+              ctx.stroke();
+            });
+            this.drawBaseSphere(ctx, radius * 0.66, primary, secondary, time * 0.7);
+            break;
+          }
+
+          case 'destructor': {
+            // Horquillas de cañón de riel pesado apuntando al frente + reactor inestable
+            ctx.fillStyle = '#1c1410';
+            // Riel superior
+            ctx.beginPath();
+            ctx.rect(-radius * 0.35, -radius * 0.68, radius * 1.48, radius * 0.24);
+            ctx.fill();
+            ctx.stroke();
+            // Riel inferior
+            ctx.beginPath();
+            ctx.rect(-radius * 0.35, radius * 0.44, radius * 1.48, radius * 0.24);
+            ctx.fill();
+            ctx.stroke();
+            // Haz energético entre rieles
+            const beamAlpha = 0.35 + Math.sin(time * 8) * 0.2;
+            ctx.fillStyle = `rgba(249, 115, 22, ${beamAlpha})`;
+            ctx.fillRect(radius * 0.3, -radius * 0.16, radius * 0.85, radius * 0.32);
+
+            this.drawBaseSphere(ctx, radius * 0.68, primary, secondary, time * 1.8);
+            break;
+          }
+
+          case 'duelista': {
+            // Estoques gemelos de plasma elegante y contrapeso pendular
+            ctx.save();
+            ctx.rotate(Math.sin(time * 3.2) * 0.12);
+            // Estoque principal
+            ctx.strokeStyle = secondary;
+            ctx.lineWidth = radius * 0.07;
+            ctx.beginPath();
+            ctx.moveTo(radius * 0.2, -radius * 0.22);
+            ctx.lineTo(radius * 1.32, -radius * 0.34);
+            ctx.stroke();
+
+            ctx.strokeStyle = primary;
+            ctx.beginPath();
+            ctx.moveTo(radius * 0.15, radius * 0.25);
+            ctx.lineTo(radius * 1.15, radius * 0.42);
+            ctx.stroke();
+
+            // Guarda de esgrima
+            ctx.beginPath();
+            ctx.arc(radius * 0.35, 0, radius * 0.55, -Math.PI * 0.4, Math.PI * 0.4);
+            ctx.stroke();
+            ctx.restore();
+
+            this.drawBaseSphere(ctx, radius * 0.62, primary, secondary, time);
+            break;
+          }
+        }
+
+        ctx.restore();
+      },
+
+      drawBaseSphere(ctx, r, primary, secondary, time) {
+        // Plataforma Esfera universal con núcleo luminoso interno
+        const grad = ctx.createRadialGradient(-r * 0.25, -r * 0.25, r * 0.1, 0, 0, r);
+        grad.addColorStop(0, '#1e293b');
+        grad.addColorStop(0.75, '#090d1a');
+        grad.addColorStop(1, primary);
+
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = primary;
+        ctx.lineWidth = Math.max(2, r * 0.08);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Anillo ecuador de la Esfera
+        ctx.strokeStyle = secondary + '88';
+        ctx.lineWidth = Math.max(1.5, r * 0.045);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 0.92, r * 0.28, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Núcleo interior pulsante
+        const corePulse = r * (0.32 + Math.sin(time * 5) * 0.04);
+        const coreGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, corePulse * 1.4);
+        coreGrad.addColorStop(0, '#ffffff');
+        coreGrad.addColorStop(0.45, secondary);
+        coreGrad.addColorStop(1, primary + '00');
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, corePulse * 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };\n
+root.MITSProcedural={MIT_ROSTER,MitRenderer};
 function MITBattleArena({p1Mit,p2Mit,p1Name,p2Name,turn}){
  const canvasRef=React.useRef(null);
  React.useEffect(()=>{
@@ -23,8 +491,8 @@ function MITBattleArena({p1Mit,p2Mit,p1Name,p2Name,turn}){
    const ground=height*.78,radius=Math.min(height*.25,width*.13,92);
    ctx.strokeStyle='rgba(65,210,226,.24)';ctx.beginPath();ctx.ellipse(width/2,ground,width*.39,18,0,0,Math.PI*2);ctx.stroke();
    const a=p1Mit?.id||p1Mit?.classId||'evasivo',b=p2Mit?.id||p2Mit?.classId||'muralla';
-   api.MitRenderer.drawMit(ctx,a,width*.27,ground-radius*.65,radius,t,'idle',1,{berserkPhase2:p1Mit?.passiveState?.berserkerPhase===2});
-   api.MitRenderer.drawMit(ctx,b,width*.73,ground-radius*.65,radius,t+1.3,'idle',-1,{berserkPhase2:p2Mit?.passiveState?.berserkerPhase===2});
+   MitRenderer.drawMit(ctx,a,width*.27,ground-radius*.65,radius,t,'idle',1,{berserkPhase2:p1Mit?.passiveState?.berserkerPhase===2});
+   MitRenderer.drawMit(ctx,b,width*.73,ground-radius*.65,radius,t+1.3,'idle',-1,{berserkPhase2:p2Mit?.passiveState?.berserkerPhase===2});
    ctx.font='700 10px Inter,sans-serif';ctx.textAlign='center';ctx.fillStyle='#9bdce9';ctx.fillText((p1Name||'OPERADOR 01').toUpperCase(),width*.27,height-13);ctx.fillText((p2Name||'OPERADOR 02').toUpperCase(),width*.73,height-13);
    ctx.font='700 9px "JetBrains Mono",monospace';ctx.fillStyle='#67e8f9';ctx.fillText('ARENA LINK · '+(turn===1?'TURNO 01':'TURNO 02'),width/2,18);
    raf=requestAnimationFrame(draw);
@@ -33,5 +501,5 @@ function MITBattleArena({p1Mit,p2Mit,p1Name,p2Name,turn}){
  },[p1Mit?.id,p1Mit?.classId,p2Mit?.id,p2Mit?.classId,p1Name,p2Name,turn]);
  return React.createElement('section',{className:'mits-procedural-arena tactical-panel','aria-label':'Arena de combate procedural'},React.createElement('canvas',{ref:canvasRef,className:'mits-procedural-canvas'}));
 }
-root.MITBattleArena=MITBattleArena;
+window.MITBattleArena=MITBattleArena;
 })(window);
