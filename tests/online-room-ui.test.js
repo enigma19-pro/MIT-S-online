@@ -14,6 +14,8 @@ test('Firebase presence is registered with onDisconnect and checked after a grac
     assert.match(bridge, /onDisconnect\(\)\.remove\(\)/);
     assert.match(bridge, /presenceTimeoutPatch/);
     assert.match(bridge, /monitorOpponentPresence/);
+    assert.match(bridge, /roomRef\.transaction\(current =>/);
+    assert.match(bridge, /releasePresenceSubscription/);
 });
 
 test('the bridge maps the reference room path to the existing protected rooms path', () => {
