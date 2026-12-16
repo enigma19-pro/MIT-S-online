@@ -1408,43 +1408,53 @@
           }
 
           roomRef = this.db.ref(`mits_rooms/${code}`);
-          const snap = await roomRef.get();
-          if (!snap.exists()) throw new Error('No existe ninguna sala con ese código.');
-
-          const room = snap.val();
-          if (!room || typeof room !== 'object') throw new Error('La sala devolvió datos inválidos.');
-          if (room.status !== 'waiting') {
-            throw new Error('Esta sala ya no está disponible para unirse.');
+          // Algunas reglas protegen las salas privadas hasta que el invitado reclama el asiento.
+          const denied = e => /permission/i.test(String((e && (e.code || e.message)) || ''));
+          let room = null;
+          try {
+            const snap = await roomRef.get();
+            if (!snap.exists()) throw new Error('No existe ninguna sala con ese código.');
+            room = this.scrub(snap.val());
+          } catch (readError) {
+            if (!denied(readError)) throw readError;
           }
-          const currentGuestId = room.guestId || room.guestUid;
-          if (currentGuestId && currentGuestId !== this.userId) {
-            throw new Error('La sala ya está llena.');
-          }
-          if ((room.hostId || room.hostUid) === this.userId) {
-            throw new Error('Ya eres el anfitrión de esta sala.');
+          if (room) {
+            if (room.status !== 'waiting') throw new Error('Esta sala ya no está disponible para unirse.');
+            const currentGuestId = room.guestId || room.guestUid;
+            if (currentGuestId && currentGuestId !== this.userId) throw new Error('La sala ya está llena.');
+            if ((room.hostId || room.hostUid) === this.userId) throw new Error('Ya eres el anfitrión de esta sala.');
           }
 
           // Prepara el estado local ANTES de suscribirse y renderizar.
-          // Así, el primer render del lobby nunca recibe currentRoom = null.
-          this.currentRoom = {
+          if (room) this.currentRoom = {
             ...room,
             hostId: room.hostId || room.hostUid,
             guestId: this.userId,
             guestUid: this.userId,
             guestName: profile.callsign,
             guestReady: true,
-            guestMit: room.guestMit || profile.favoriteMit,
+            guestMit: profile.favoriteMit || 'evasivo',
             chat: Array.isArray(room.chat) ? room.chat : []
           };
           Game.currentScreen = 'lobby';
           Game.render();
 
-          await roomRef.update({
-            guestId: this.userId,
-            guestName: profile.callsign,
-            guestReady: true
-          });
+          try {
+            await roomRef.update({
+              guestId: this.userId,
+              guestName: profile.callsign,
+              guestMit: profile.favoriteMit || 'evasivo',
+              guestReady: true
+            });
+          } catch (claimError) {
+            if (!denied(claimError)) throw claimError;
+            throw new Error('No se pudo entrar: el código no existe, la sala está llena o ya comenzó.');
+          }
           seatClaimed = true;
+          if (!room) {
+            const claimed = this.scrub((await roomRef.get()).val());
+            this.currentRoom = { ...claimed, chat: Array.isArray(claimed.chat) ? claimed.chat : [] };
+          }
 
           this.listenToRoom(code);
           this.isJoiningRoom = false;
@@ -1481,6 +1491,14 @@
         }
       },
 
+      // Neutraliza contenido remoto antes de insertarlo en vistas que usan innerHTML.
+      scrub(value) {
+        if (typeof value === 'string') return value.replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '”').replace(/['`]/g, '’');
+        if (Array.isArray(value)) return value.map(v => this.scrub(v));
+        if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, this.scrub(v)]));
+        return value;
+      },
+
       listenToRoom(code) {
         if (!this.db) throw new Error('Firebase no está disponible para escuchar esta sala.');
         if (this.roomListener) this.roomListener.off();
@@ -1504,7 +1522,7 @@
             }
 
             const prevRoom = this.currentRoom;
-            const nextRoom = snap.val();
+            const nextRoom = this.scrub(snap.val());
             if (!nextRoom || typeof nextRoom !== 'object') {
               throw new Error('Firebase devolvió una sala vacía o inválida.');
             }
@@ -1515,6 +1533,21 @@
               chat: Array.isArray(nextRoom.chat) ? nextRoom.chat : []
             };
             this.isJoiningRoom = false;
+
+            if (this.currentRoom.status === 'player_left') {
+              const ended = this.currentRoom;
+              const st = CombatEngine.state;
+              const fighting = Game.currentScreen === 'battle' && st && st.mode === 'online' && !st.matchRecorded;
+              if (this.roomListener) { this.roomListener.off(); this.roomListener = null; }
+              this.currentRoom = null;
+              if (fighting || Game.currentScreen === 'lobby') {
+                Game.toast(ended.disconnectedPlayer === CombatEngine.localPlayerNumber && fighting
+                  ? 'Se perdió tu conexión con la sala.' : 'El rival salió de la sala.', 'warning');
+                if (fighting && (ended.winner === 1 || ended.winner === 2)) CombatEngine.finishMatch(ended.winner, true);
+                else Game.navigate('multiplayer');
+              }
+              return;
+            }
 
             // Si el invitado abandona una sala pública en espera, el anfitrión la vuelve a publicar.
             // El invitado no puede escribir el índice público porque Firebase lo reserva al dueño.
@@ -2155,7 +2188,7 @@
             this.addCallout(defPlayer, `CARGA ${defender.ultraCharges}/3`, '#38bdf8');
           }
 
-          if (defender.id === 'muralla' && defender.hp > 0) {
+          if (defender.id === 'muralla' && defender.hp > 0 && finalDamage > 0) {
             defender.murallaNoHitTurns = 0;
             if (defender.murallaArmor < 3) {
               defender.murallaArmor += 1;
@@ -2193,17 +2226,8 @@
             }
           }
 
-          if (defender.id === 'berserker' && defender.hp === 0 && !defender.berserkPhase2) {
-            defender.berserkPhase2 = true;
-            defender.hp = 12;
-            defender.atk += 1;
-            defender.skipNextAttack = false;
-            defender.animState = 'berserk';
-            AudioEngine.berserk();
-            Game.triggerScreenShake();
-            this.addLog(`🔥💀 ¡ÚLTIMO INSTINTO! ${defender.name} entra en Fase 2: «una vez más...»`, 'berserk');
-            this.addCallout(defPlayer, '«una vez más...»', '#ef4444');
-          }
+          this.reviveBerserker(defender, defPlayer);
+          this.reviveBerserker(attacker, atkPlayer); // También cubre una muerte por contraataque.
         }
 
         if (defender.id === 'muralla' && finalDamage === 0) {
@@ -2221,14 +2245,29 @@
         }
 
         Game.renderBattleHud();
+        const live = this.state;
         await new Promise(r => setTimeout(r, 700));
+        if (this.state !== live || live.phase === 'ended') return;
 
-        attacker.animState = 'idle';
-        defender.animState = 'idle';
+        // validateBattleState puede sustituir las unidades: limpia las referencias actuales.
+        [...live.p1Team, ...live.p2Team].forEach(unit => { unit.animState = 'idle'; });
 
         if (this.checkVictoryConditions()) return;
 
         this.endTurn();
+      },
+
+      reviveBerserker(unit, playerNum) {
+        if (unit.id !== 'berserker' || unit.hp !== 0 || unit.berserkPhase2) return;
+        unit.berserkPhase2 = true;
+        unit.hp = 12;
+        unit.atk += 1;
+        unit.skipNextAttack = false;
+        unit.animState = 'berserk';
+        AudioEngine.berserk();
+        Game.triggerScreenShake();
+        this.addLog(`🔥💀 ¡ÚLTIMO INSTINTO! ${unit.name} entra en Fase 2: «una vez más...»`, 'berserk');
+        this.addCallout(playerNum, '«una vez más...»', '#ef4444');
       },
 
       checkVictoryConditions() {
