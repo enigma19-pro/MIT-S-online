@@ -145,9 +145,12 @@
         const p1Team = snapshot.p1Team.map(sanitizeUnit);
         const p2Team = snapshot.p2Team.map(sanitizeUnit);
         if (p1Team.some(unit => !unit) || p2Team.some(unit => !unit)) return null;
+        if ((snapshot.activePlayer !== 1 && snapshot.activePlayer !== 2) ||
+            !['ready', 'minigame', 'rolling', 'ended'].includes(snapshot.phase)) return null;
         const p1ActiveIdx = safeNumber(snapshot.p1ActiveIdx, -1);
         const p2ActiveIdx = safeNumber(snapshot.p2ActiveIdx, -1);
-        if (p1ActiveIdx >= p1Team.length || p2ActiveIdx >= p2Team.length) return null;
+        if (p1ActiveIdx < 0 || p2ActiveIdx < 0 ||
+            p1ActiveIdx >= p1Team.length || p2ActiveIdx >= p2Team.length) return null;
 
         return {
             version: VERSION,
