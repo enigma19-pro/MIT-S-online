@@ -22,6 +22,7 @@ test('Firebase and all compatibility modules load before the game script', () =>
     const lifecycleIndex = html.indexOf('./online-room-lifecycle.js');
     const rendererIndex = html.indexOf('./mit-procedural-renderer.js');
     const bridgeIndex = html.indexOf('./mits-reference-bridge.js');
+    const combatSyncIndex = html.indexOf('./multiplayer-combat-sync.js');
     const inlineIndex = html.indexOf('<script>', bridgeIndex);
 
     for (const [label, value] of Object.entries({
@@ -30,11 +31,12 @@ test('Firebase and all compatibility modules load before the game script', () =>
         'room lifecycle': lifecycleIndex,
         'procedural renderer': rendererIndex,
         'reference bridge': bridgeIndex,
+        'combat sync module': combatSyncIndex,
         'main script': inlineIndex
     })) assert.notEqual(value, -1, label + ' must be present');
 
     assert.ok(firebaseIndex < rulesIndex && rulesIndex < lifecycleIndex);
-    assert.ok(lifecycleIndex < rendererIndex && rendererIndex < bridgeIndex && bridgeIndex < inlineIndex);
+    assert.ok(lifecycleIndex < rendererIndex && rendererIndex < bridgeIndex && bridgeIndex < combatSyncIndex && combatSyncIndex < inlineIndex);
     assert.doesNotMatch(html.slice(rulesIndex, inlineIndex), /<script[^>]+\bdefer\b/i,
         'compatibility scripts must run synchronously before the game initializes');
 });
