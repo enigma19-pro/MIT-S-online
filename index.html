@@ -2320,7 +2320,7 @@
         s.winner = winnerPlayerNum;
         s.matchRecorded = true;
 
-        if (!fromRemote && s.mode === 'online') MultiplayerManager.syncBattleState(s);
+        if (!fromRemote && s.mode === 'online') MultiplayerManager.syncBattleState(s, this.localPlayerNumber);
 
         const localPlayer = s.mode === 'online' ? this.localPlayerNumber : 1;
         const won = winnerPlayerNum === localPlayer;
@@ -3292,6 +3292,9 @@
           (s.mode === 'ai' && s.activePlayer === 1) ||
           (s.mode === 'online' && s.activePlayer === CombatEngine.localPlayerNumber)
         );
+        const surrenderWinner = s.mode === 'online'
+          ? (CombatEngine.localPlayerNumber === 1 ? 2 : 1)
+          : (s.activePlayer === 1 ? 2 : 1);
 
         const topBar = document.getElementById('battle-top-bar');
         if (topBar) {
@@ -3366,7 +3369,7 @@
               <div class="text-xs text-slate-300">
                 Núcleo Activo: <strong class="text-white font-display">${activeUnit.name}</strong> — <span class="text-amber-400">${MIT_ROSTER.find(m=>m.id===activeUnit.id).passiveName}</span>
               </div>
-              <button onclick="CombatEngine.finishMatch(${s.activePlayer === 1 ? 2 : 1})" class="text-[11px] font-mono-tech text-slate-400 hover:text-rose-400">Rendirse</button>
+              <button onclick="CombatEngine.finishMatch(${surrenderWinner})" class="text-[11px] font-mono-tech text-slate-400 hover:text-rose-400">Rendirse</button>
             </div>
 
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
