@@ -86,7 +86,12 @@
         if (result.winner === 1 || result.winner === 2) {
             result.status = 'gameover';
         }
-        if (result.guestUid === null) result['presence/player2'] = null;
+        if (result.guestUid === null) {
+            result.guestId = null;
+            result.guestName = null;
+            result.guestReady = false;
+            result['presence/player2'] = null;
+        }
         return result;
     }
 
