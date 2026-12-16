@@ -41,7 +41,7 @@ test('Firebase and all compatibility modules load before the game script', () =>
 
 test('the index does not instruct users to install permissive mits_rooms rules', () => {
     assert.doesNotMatch(html, /"\.read"\s*:\s*true/);
-    assert.match(html, /conserva\s+<code[^>]*>database\.rules\.json<\/code>/i);
+    assert.match(html, /reglas protegidas del repositorio/i);
     assert.match(html, /window\.MitRepoAdapter/);
 });
 
@@ -55,7 +55,7 @@ test('the index preserves the full tactical visual and screen structure', () => 
 
 
 test('the public room radar uses authenticated live listings instead of presenting demo bots as real players', () => {
-    assert.match(html, /db\.ref\('publicRooms'\)/);
+    assert.match(html, /this\.db\.ref\('publicRooms'\)/);
     assert.match(html, /isPublicRoomAvailable/);
     assert.match(html, /JUGADOR REAL/);
     assert.match(html, /IA LOCAL/);

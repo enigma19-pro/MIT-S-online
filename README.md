@@ -14,7 +14,7 @@ Juego táctico por turnos de núcleos Esfera.
 
 El index usa el SDK Firebase Compat porque así está construido el HTML de referencia. El puente convierte internamente las rutas `mits_rooms/{codigo}` a `rooms/{codigo}`, además de traducir `hostId/guestId` a `hostUid/guestUid` y añadir caducidad y presencia.
 
-**No sustituyas las reglas de Firebase por reglas abiertas.** Se conserva `database.rules.json`; este rediseño no requiere crear una raíz `mits_rooms` ni cambiar las reglas manualmente. El index permite pegar la configuración Firebase del proyecto en su panel de conexión. Sin configuración, funciona el modo local/IA.
+**No sustituyas las reglas de Firebase por reglas abiertas.** Se conserva `database.rules.json`; este rediseño no requiere crear una raíz `mits_rooms` ni cambiar las reglas manualmente. El proyecto se configura automáticamente desde `firebase-auto-config.js` usando el mismo proyecto `mit-s-online` que utilizaba la versión anterior. El juego inicia sesión anónima por sí solo; no se debe pegar JSON ni crear una configuración adicional. Si Firebase o la conexión fallan, el juego cambia al modo local/IA y muestra el motivo en el panel de estado.
 
 ## Validación
 
