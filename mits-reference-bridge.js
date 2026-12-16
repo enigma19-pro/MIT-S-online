@@ -293,13 +293,24 @@
                     const auth = root.firebase && typeof root.firebase.auth === 'function' ? root.firebase.auth() : null;
                     const uid = auth && auth.currentUser && auth.currentUser.uid;
                     if (!uid) return Promise.reject(new Error('Se requiere una sesión autenticada para salir de la sala.'));
-                    return nativeRef.get().then(snapshot => {
+                    return nativeRef.get().then(async snapshot => {
                         const room = snapshot.val();
                         if (!room) return;
-                        if (room.hostUid === uid) {
-                            return nativeRef.update({ status: 'cancelled', closeReason: 'host_cancelled', closedBy: uid });
-                        }
-                        if (room.guestUid === uid) {
+                        const playerNum = room.hostUid === uid ? 1 : (room.guestUid === uid ? 2 : null);
+                        if (!playerNum) throw new Error('El usuario no pertenece a esta sala.');
+
+                        // Una salida deliberada primero elimina la propia presencia;
+                        // después el módulo de ciclo de salas determina el estado terminal permitido.
+                        await nativeRef.update({ ['presence/player' + playerNum]: null });
+                        const latestSnapshot = await nativeRef.get();
+                        const latestRoom = latestSnapshot.val();
+                        const lifecycle = root.MITSOnlineRoomLifecycle;
+                        const patch = lifecycle && typeof lifecycle.explicitExitPatch === 'function'
+                            ? lifecycle.explicitExitPatch(latestRoom, uid)
+                            : null;
+
+                        if (patch) return nativeRef.update(patch);
+                        if (latestRoom && latestRoom.status === 'waiting' && playerNum === 2) {
                             return nativeRef.update({
                                 guestUid: null,
                                 guestId: null,
@@ -308,7 +319,7 @@
                                 'presence/player2': null
                             });
                         }
-                        throw new Error('El usuario no pertenece a esta sala.');
+                        return;
                     });
                 }
             };
