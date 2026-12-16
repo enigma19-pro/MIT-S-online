@@ -113,7 +113,11 @@ test('the Firebase Compat facade redirects writes into rooms and supplies requir
                     return callback;
                 },
                 off() {},
-                remove() { return Promise.resolve(); }
+                remove() {
+                    calls.push(['remove', path]);
+                    stored.delete(path);
+                    return Promise.resolve();
+                }
             };
         }
     };
@@ -144,13 +148,21 @@ test('the Firebase Compat facade redirects writes into rooms and supplies requir
     assert.equal(createCall[2].hostUid, 'host-uid');
     assert.ok(createCall[2].expiresAt > createCall[2].createdAt);
     assert.ok(createCall[2].presence.player1);
+    const publicListing = calls.find(call => call[0] === 'set' && call[1] === 'publicRooms/ROOM1');
+    assert.ok(publicListing, 'public room metadata must be indexed separately');
+    assert.equal(publicListing[2].hostUid, 'host-uid');
+    assert.equal(publicListing[2].status, 'waiting');
 
     await db.ref('mits_rooms/ROOM1').update({ guestId: 'guest-uid', guestName: 'Guest' });
     const joinCall = calls.find(call => call[0] === 'update' && call[1] === 'rooms/ROOM1');
     assert.equal(joinCall[2].guestUid, 'guest-uid');
     assert.ok(joinCall[2]['presence/player2']);
+    assert.ok(calls.some(call => call[0] === 'remove' && call[1] === 'publicRooms/ROOM1'),
+        'a full room must be removed from the public radar');
 
     await db.ref('mits_rooms/ROOM1/status').set('in_battle');
     const statusCalls = calls.filter(call => call[0] === 'set' && call[1] === 'rooms/ROOM1/status');
     assert.deepEqual(statusCalls.map(call => call[2]), ['building', 'battle']);
+    assert.ok(calls.filter(call => call[0] === 'remove' && call[1] === 'publicRooms/ROOM1').length >= 2,
+        'a room leaving the waiting state must be removed from the public radar');
 });
