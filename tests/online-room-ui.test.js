@@ -35,3 +35,11 @@ test('a reference-index room exit is translated to a lifecycle patch, not an unr
     assert.match(bridge, /status: 'cancelled', closeReason: 'host_cancelled'/);
     assert.match(bridge, /disconnectedPlayer/);
 });
+
+
+test('the bridge creates public metadata only from the protected room identity and expiry', () => {
+    assert.match(bridge, /function createPublicListing\(room\)/);
+    assert.match(bridge, /nativeDb\.ref\('publicRooms\/' \+ info\.code\)/);
+    assert.match(bridge, /createPublicListing\(normalized\)/);
+    assert.match(bridge, /createPublicListing\(latestRoom\)/);
+});
