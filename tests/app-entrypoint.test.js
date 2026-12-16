@@ -40,7 +40,7 @@ test('Firebase and all compatibility modules load before the game script', () =>
 });
 
 test('the index does not instruct users to install permissive mits_rooms rules', () => {
-    assert.doesNotMatch(html, /"\\.read"\s*:\s*true/);
+    assert.doesNotMatch(html, /"\.read"\s*:\s*true/);
     assert.match(html, /conserva\s+<code[^>]*>database\.rules\.json<\/code>/i);
     assert.match(html, /window\.MitRepoAdapter/);
 });
@@ -49,6 +49,6 @@ test('the index preserves the full tactical visual and screen structure', () => 
     for (const required of [
         'ambient-bg-canvas', 'battle-arena-canvas', 'firebase-modal',
         'MIT_ROSTER', 'CombatEngine', 'MultiplayerManager',
-        'ProfileManager', 'viewPublicRooms', 'viewBattle'
+        'ProfileManager', 'viewPublicRooms', 'viewBattlefield'
     ]) assert.ok(html.includes(required), 'missing reference feature: ' + required);
 });
