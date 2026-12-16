@@ -64,6 +64,20 @@
         return result;
     }
 
+
+    function createPublicListing(room) {
+        return {
+            hostUid: room.hostUid,
+            status: room.status || 'waiting',
+            createdAt: room.createdAt,
+            expiresAt: room.expiresAt,
+            name: room.name || 'Arena pública',
+            hostName: room.hostName || 'Operador',
+            teamSize: Number.isInteger(room.teamSize) ? room.teamSize : 1,
+            hostMit: room.hostMit || 'evasivo'
+        };
+    }
+
     function normalizeRoomPatchForWrite(patch, uid, now) {
         const result = clone(patch || {});
         if (Object.prototype.hasOwnProperty.call(result, 'hostId')) {
@@ -178,6 +192,12 @@
                         patch['presence/player2'] = null;
                     }
                     await roomRef.update(patch);
+                    const listingRef = db.ref('publicRooms/' + code);
+                    if (patch.guestUid === null && latest.isPublic === true && latest.status === 'waiting') {
+                        await listingRef.set(createPublicListing(latest));
+                    } else if (patch.status === 'cancelled' || patch.status === 'player_left') {
+                        await listingRef.remove();
+                    }
                 }
             } catch (error) {
                 if (root.console && typeof root.console.warn === 'function') {
@@ -233,14 +253,23 @@
                         const auth = root.firebase && typeof root.firebase.auth === 'function' ? root.firebase.auth() : null;
                         const uid = auth && auth.currentUser && auth.currentUser.uid;
                         const normalized = normalizeRoomForWrite(value, uid, Date.now());
-                        return nativeRef.set(normalized).then(result => {
+                        return nativeRef.set(normalized).then(async result => {
                             registerPresence(nativeDb, info.code, 1, root);
                             if (normalized.guestUid) registerPresence(nativeDb, info.code, 2, root);
+                            const listingRef = nativeDb.ref('publicRooms/' + info.code);
+                            if (normalized.isPublic === true && normalized.status === 'waiting') {
+                                await listingRef.set(createPublicListing(normalized));
+                            } else {
+                                await listingRef.remove().catch(() => {});
+                            }
                             return result;
                         });
                     }
                     if (info && info.relativePath === 'status' && value === 'in_battle') {
-                        return nativeRef.set('building').then(() => nativeRef.set('battle'));
+                        return nativeRef.set('building').then(() => nativeRef.set('battle')).then(async result => {
+                            await nativeDb.ref('publicRooms/' + info.code).remove().catch(() => {});
+                            return result;
+                        });
                     }
                     if (info && info.relativePath === 'status') return nativeRef.set(toDatabaseStatus(value));
                     return nativeRef.set(value);
@@ -250,8 +279,17 @@
                     const auth = root.firebase && typeof root.firebase.auth === 'function' ? root.firebase.auth() : null;
                     const uid = auth && auth.currentUser && auth.currentUser.uid;
                     const normalized = normalizeRoomPatchForWrite(patch, uid, Date.now());
-                    return nativeRef.update(normalized).then(result => {
-                        if (patch && patch.guestId) registerPresence(nativeDb, info.code, 2, root);
+                    return nativeRef.update(normalized).then(async result => {
+                        if (patch && patch.guestId) {
+                            registerPresence(nativeDb, info.code, 2, root);
+                            await nativeDb.ref('publicRooms/' + info.code).remove().catch(() => {});
+                        } else if (patch && patch.guestId === null) {
+                            const latestSnapshot = await nativeRef.get();
+                            const latestRoom = latestSnapshot.val();
+                            if (latestRoom && latestRoom.isPublic === true && latestRoom.status === 'waiting') {
+                                await nativeDb.ref('publicRooms/' + info.code).set(createPublicListing(latestRoom)).catch(() => {});
+                            }
+                        }
                         return result;
                     });
                 },
@@ -322,17 +360,31 @@
                             ? lifecycle.explicitExitPatch(latestRoom, uid)
                             : null;
 
-                        if (patch) return nativeRef.update(patch);
+                        if (patch) {
+                            await nativeRef.update(patch);
+                            if (patch.guestUid === null && latestRoom.isPublic === true && latestRoom.status === 'waiting') {
+                                await nativeDb.ref('publicRooms/' + info.code).set(createPublicListing({
+                                    ...latestRoom, guestUid: null, guestId: null
+                                })).catch(() => {});
+                            } else {
+                                await nativeDb.ref('publicRooms/' + info.code).remove().catch(() => {});
+                            }
+                            return;
+                        }
                         if (latestRoom && latestRoom.status === 'waiting' && playerNum === 2) {
-                            return nativeRef.update({
+                            await nativeRef.update({
                                 guestUid: null,
                                 guestId: null,
                                 guestName: null,
                                 guestReady: false,
                                 'presence/player2': null
                             });
+                            if (latestRoom.isPublic === true) {
+                                await nativeDb.ref('publicRooms/' + info.code).set(createPublicListing({
+                                    ...latestRoom, guestUid: null, guestId: null
+                                })).catch(() => {});
+                            }
                         }
-                        return;
                     });
                 }
             };
@@ -440,6 +492,7 @@
         toLegacyStatus,
         normalizeRoomForWrite,
         normalizeRoomPatchForWrite,
-        normalizeRoomForUI
+        normalizeRoomForUI,
+        createPublicListing
     });
 }));
