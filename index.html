@@ -1608,7 +1608,7 @@
 
       async syncBattleState(combatState, actorPlayerNumber = null) {
         if (!this.isConnected || !this.db || !this.currentRoom || !combatState || combatState.mode !== 'online') return false;
-        const actor = actorPlayerNumber === null ? CombatEngine.localPlayerNumber : actorPlayerNumber;
+        const actor = actorPlayerNumber === null ? combatState.activePlayer : actorPlayerNumber;
         if (actor !== CombatEngine.localPlayerNumber) return false;
 
         try {
@@ -2648,7 +2648,10 @@
           this.navigate('battle');
         } catch (error) {
           console.error('[Game] Error al iniciar la partida:', error);
-          if (!fromRemote) Game.toast(error.message || 'No se pudo iniciar la batalla.', 'error');
+          if (!fromRemote) {
+            Game.toast(error.message || 'No se pudo iniciar la batalla.', 'error');
+            return false;
+          }
           throw error;
         } finally {
           MultiplayerManager.battleStartInProgress = false;
