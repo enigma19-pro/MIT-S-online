@@ -98,8 +98,8 @@
     function normalizeRoomForUI(room) {
         if (!room || typeof room !== 'object' || Array.isArray(room)) return room;
         const result = clone(room);
-        if (!result.hostId && result.hostUid) result.hostId = result.hostUid;
-        if (!result.guestId && result.guestUid) result.guestId = result.guestUid;
+        if (result.hostUid) result.hostId = result.hostUid;
+        result.guestId = result.guestUid || null;
         result.status = toLegacyStatus(result.status);
         return result;
     }
@@ -170,7 +170,15 @@
                 const latest = latestSnapshot.val();
                 if (!latest || isPresenceAlive(latest.presence && latest.presence['player' + opponentNum])) return;
                 const patch = lifecycle.presenceTimeoutPatch(latest, playerNum, opponentNum);
-                if (patch) await roomRef.update(patch);
+                if (patch) {
+                    if (patch.guestUid === null) {
+                        patch.guestId = null;
+                        patch.guestName = null;
+                        patch.guestReady = false;
+                        patch['presence/player2'] = null;
+                    }
+                    await roomRef.update(patch);
+                }
             } catch (error) {
                 if (root.console && typeof root.console.warn === 'function') {
                     root.console.warn('[MIT’S] No se pudo confirmar la desconexión de sala:', error);
