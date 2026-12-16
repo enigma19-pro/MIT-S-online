@@ -346,6 +346,7 @@
   <script src="./online-room-lifecycle.js"></script>
   <script src="./mit-procedural-renderer.js"></script>
   <script src="./mits-reference-bridge.js"></script>
+  <script src="./multiplayer-combat-sync.js"></script>
 
   <script>
     /* ============================================================================
@@ -1118,6 +1119,10 @@
       publicRoomsRefreshToken: 0,
       isJoiningRoom: false,
       joinError: null,
+      battleStartInProgress: false,
+      activeBattleRoomCode: null,
+      syncQueue: Promise.resolve(),
+      syncRevision: 0,
 
       init() {
         this.publicRooms = this.demoPublicRooms.slice();
@@ -1531,7 +1536,12 @@
             if (Game.currentScreen === 'lobby') Game.render();
 
             if (this.currentRoom.status === 'in_battle' && (!prevRoom || prevRoom.status !== 'in_battle')) {
-              if (Game.currentScreen === 'lobby') Game.startMultiplayerBattle(true);
+              if (Game.currentScreen === 'lobby') {
+                Game.startMultiplayerBattle(true).catch(error => {
+                  console.error('[Game] No se pudo abrir la batalla recibida:', error);
+                  Game.toast(error.message || 'No se pudo sincronizar el inicio de batalla.', 'error');
+                });
+              }
             }
 
             if (Game.currentScreen === 'battle' && CombatEngine.state && CombatEngine.state.mode === 'online') {
@@ -1565,23 +1575,62 @@
       },
 
       async markRoomInBattle() {
-        if (!this.currentRoom) return;
-        this.currentRoom.status = 'in_battle';
-        window.MitRepoAdapter.onRoomEvent('start', this.currentRoom);
-        if (this.isConnected && this.db) {
-          try {
-            await this.db.ref(`mits_rooms/${this.currentRoom.code}/status`).set('in_battle');
-          } catch (e) {}
+        const room = this.currentRoom;
+        if (!room) throw new Error('No hay una sala activa.');
+        if (room.isBotOpponent) return true;
+
+        const hostUid = room.hostUid || room.hostId;
+        if (!this.userId || hostUid !== this.userId) {
+          throw new Error('Solo el anfitrión puede iniciar el combate.');
+        }
+        if (!(room.guestUid || room.guestId)) {
+          throw new Error('Todavía no hay un segundo jugador en la sala.');
+        }
+        if (!this.isConnected || !this.db) {
+          throw new Error('Firebase no está conectado. No se inició la batalla.');
+        }
+
+        const roomRef = this.db.ref(`mits_rooms/${room.code}`);
+        try {
+          await roomRef.child('status').set('in_battle');
+          const confirmed = await roomRef.get();
+          if (!confirmed.exists()) throw new Error('La sala dejó de existir al iniciar.');
+          const latestRoom = confirmed.val();
+          if (latestRoom.status !== 'in_battle') throw new Error('Firebase no confirmó el inicio de la batalla.');
+          this.currentRoom = { ...latestRoom, status: 'in_battle' };
+          window.MitRepoAdapter.onRoomEvent('start', this.currentRoom);
+          return true;
+        } catch (error) {
+          console.error('[MultiplayerManager] Firebase rechazó el inicio de batalla:', error);
+          throw new Error(error && error.message ? error.message : 'No se pudo iniciar el combate en Firebase.');
         }
       },
 
-      async syncBattleState(combatState) {
-        if (!this.isConnected || !this.db || !this.currentRoom || combatState.mode !== 'online') return;
+      async syncBattleState(combatState, actorPlayerNumber = null) {
+        if (!this.isConnected || !this.db || !this.currentRoom || !combatState || combatState.mode !== 'online') return false;
+        const actor = actorPlayerNumber === null ? combatState.activePlayer : actorPlayerNumber;
+        if (actor !== CombatEngine.localPlayerNumber) return false;
+
         try {
+          const roomCode = this.currentRoom.code;
+          const revision = Math.max(this.syncRevision, Number(combatState.revision) || 0) + 1;
+          this.syncRevision = revision;
+          combatState.revision = revision;
           const payload = window.MitRepoAdapter.buildRoomSyncPayload(combatState, this.userId);
-          await this.db.ref(`mits_rooms/${this.currentRoom.code}`).update(payload);
-        } catch (e) {
-          console.warn('[MultiplayerManager] No se pudo sincronizar estado de batalla:', e);
+          payload.battleRevision = revision;
+          payload.battleState = window.MITSCombatSync.createBattleSnapshot(combatState, revision);
+
+          const roomRef = this.db.ref(`mits_rooms/${roomCode}`);
+          const write = this.syncQueue.catch(() => {}).then(() => roomRef.update(payload));
+          this.syncQueue = write.catch(error => {
+            console.warn('[MultiplayerManager] No se pudo sincronizar estado de batalla:', error);
+          });
+          await write;
+          if (this.currentRoom && this.currentRoom.code === roomCode) this.currentRoom.battleRevision = revision;
+          return true;
+        } catch (error) {
+          console.warn('[MultiplayerManager] No se pudo sincronizar estado de batalla:', error);
+          return false;
         }
       },
 
@@ -1715,6 +1764,11 @@
        ============================================================================ */
     const CombatEngine = {
       state: null,
+      localPlayerNumber: 1,
+
+      canLocalPlayerAct() {
+        return !!this.state && (this.state.mode !== 'online' || this.state.activePlayer === this.localPlayerNumber);
+      },
 
       createUnit(mitId) {
         const base = MIT_ROSTER.find(m => m.id === mitId) || MIT_ROSTER[0];
@@ -1751,6 +1805,8 @@
       initMatch({ p1TeamIds, p2TeamIds, mode = 'ai', p1Name = 'Jugador 1', p2Name = 'IA Táctica' }) {
         const rawState = {
           mode,
+          revision: 0,
+          matchRecorded: false,
           turnNumber: 1,
           activePlayer: 1,
           phase: 'ready',
@@ -1781,6 +1837,22 @@
 
       syncFromRemoteRoom(room) {
         if (!this.state || !room || room.updatedBy === MultiplayerManager.userId) return;
+
+        const incoming = window.MITSCombatSync.normalizeBattleSnapshot(room.battleState);
+        if (incoming && incoming.revision > (Number(this.state.revision) || 0)) {
+          // Both devices use the same canonical sides: P1 is host and P2 is guest.
+          Object.assign(this.state, incoming);
+          this.state.mode = 'online';
+          this.state = window.MitRepoAdapter.validateBattleState(this.state);
+          MultiplayerManager.syncRevision = Math.max(MultiplayerManager.syncRevision, incoming.revision);
+          Game.renderBattleHud();
+          if (incoming.winner === 1 || incoming.winner === 2 || incoming.phase === 'ended') {
+            this.finishMatch(incoming.winner || (this.state.activePlayer === 1 ? 2 : 1), true);
+          }
+          return;
+        }
+
+        // Compatibility fallback for rooms written by older clients.
         const u1 = this.getActive(1);
         const u2 = this.getActive(2);
         if (room.state) {
@@ -1793,9 +1865,7 @@
         if (room.lastRoll) this.state.lastRoll = room.lastRoll;
         this.state = window.MitRepoAdapter.validateBattleState(this.state);
         Game.renderBattleHud();
-        if (room.winner === 1 || room.winner === 2) {
-          this.finishMatch(room.winner, true);
-        }
+        if (room.winner === 1 || room.winner === 2) this.finishMatch(room.winner, true);
       },
 
       getActive(playerNum) {
@@ -1832,7 +1902,7 @@
 
       usePassiveTacticalAction() {
         const s = this.state;
-        if (!s || s.phase !== 'ready') return;
+        if (!s || s.phase !== 'ready' || !this.canLocalPlayerAct()) return;
         const pNum = s.activePlayer;
         const unit = this.getActive(pNum);
 
@@ -1869,11 +1939,12 @@
           setTimeout(() => { unit.animState = 'idle'; Game.renderBattleHud(); }, 650);
           Game.renderBattleHud();
         }
+        if (s.mode === 'online') MultiplayerManager.syncBattleState(s);
       },
 
       switchMit(newIdx) {
         const s = this.state;
-        if (!s || s.phase !== 'ready') return;
+        if (!s || s.phase !== 'ready' || !this.canLocalPlayerAct()) return;
         const pNum = s.activePlayer;
         const team = this.getTeam(pNum);
         const currentIdx = pNum === 1 ? s.p1ActiveIdx : s.p2ActiveIdx;
@@ -1891,7 +1962,7 @@
 
       async executeAttack(specialBonus = null) {
         const s = this.state;
-        if (!s || (s.phase !== 'ready' && s.phase !== 'minigame')) return;
+        if (!s || (s.phase !== 'ready' && s.phase !== 'minigame') || !this.canLocalPlayerAct()) return;
 
         const atkPlayer = s.activePlayer;
         const defPlayer = atkPlayer === 1 ? 2 : 1;
@@ -2195,6 +2266,7 @@
         const s = this.state;
         if (!s || s.phase === 'ended') return;
 
+        const actingPlayer = s.activePlayer;
         s.activePlayer = s.activePlayer === 1 ? 2 : 1;
         if (s.activePlayer === 1) s.turnNumber += 1;
         const nextUnit = this.getActive(s.activePlayer);
@@ -2205,9 +2277,7 @@
         if (nextUnit.duelistCooldown > 0) nextUnit.duelistCooldown--;
 
         s.phase = 'ready';
-        if (s.mode === 'online') {
-          MultiplayerManager.syncBattleState(s);
-        }
+        if (s.mode === 'online') MultiplayerManager.syncBattleState(s, actingPlayer);
         Game.renderBattleHud();
 
         if (s.mode === 'ai' && s.activePlayer === 2) {
@@ -2245,23 +2315,26 @@
 
       finishMatch(winnerPlayerNum, fromRemote = false) {
         const s = this.state;
-        if (!s) return;
+        if (!s || s.matchRecorded) return;
         s.phase = 'ended';
         s.winner = winnerPlayerNum;
+        s.matchRecorded = true;
 
-        if (!fromRemote && s.mode === 'online') {
-          MultiplayerManager.syncBattleState(s);
-        }
+        if (!fromRemote && s.mode === 'online') MultiplayerManager.syncBattleState(s, this.localPlayerNumber);
 
-        const won = winnerPlayerNum === 1;
+        const localPlayer = s.mode === 'online' ? this.localPlayerNumber : 1;
+        const won = winnerPlayerNum === localPlayer;
         if (won) AudioEngine.victory();
         else AudioEngine.defeat();
 
+        const ownTeam = localPlayer === 1 ? s.p1Team : s.p2Team;
+        const enemyTeam = localPlayer === 1 ? s.p2Team : s.p1Team;
+        const ownDamage = localPlayer === 1 ? s.stats.p1DamageDealt : s.stats.p2DamageDealt;
         ProfileManager.recordMatch({
           won,
-          myMitId: s.p1Team[0].id,
-          enemyMitId: s.p2Team[0].id,
-          damageDealt: s.stats.p1DamageDealt,
+          myMitId: ownTeam[0].id,
+          enemyMitId: enemyTeam[0].id,
+          damageDealt: ownDamage,
           mode: s.mode === 'ai' ? 'Vs IA Táctica' : (s.mode === 'local' ? 'Duelo Local' : 'Online')
         });
 
@@ -2532,29 +2605,57 @@
         this.navigate('combat_select');
       },
 
-      startMultiplayerBattle(fromRemote = false) {
+      async startMultiplayerBattle(fromRemote = false) {
         const room = MultiplayerManager.currentRoom;
-        if (!room) return;
+        if (!room) throw new Error('No hay una sala activa.');
+        const roomCode = room.code;
+        if (MultiplayerManager.battleStartInProgress ||
+            (MultiplayerManager.activeBattleRoomCode === roomCode && this.currentScreen === 'battle')) return;
+
+        const isHost = (room.hostUid || room.hostId) === MultiplayerManager.userId;
+        const isLocalPractice = room.isBotOpponent === true;
+
         if (!fromRemote) {
-          MultiplayerManager.markRoomInBattle();
+          if (!isHost && !isLocalPractice) {
+            Game.toast('Solo el anfitrión puede iniciar el combate.', 'warning');
+            return;
+          }
+          if (!isLocalPractice && !(room.guestUid || room.guestId)) {
+            Game.toast('Espera a que entre el segundo jugador.', 'warning');
+            return;
+          }
+        } else if (!isLocalPractice && room.status !== 'in_battle') {
+          return;
         }
-        this.selectedMode = room.isBotOpponent ? 'ai' : 'online';
-        this.teamSize = room.teamSize || 1;
-        const isHost = room.hostId === MultiplayerManager.userId;
-        const myMit = isHost ? room.hostMit : room.guestMit;
-        const rivalMit = isHost ? room.guestMit : room.hostMit;
 
-        const p1Team = this.teamSize === 3 ? [myMit, 'tecnico', 'muralla'] : [myMit];
-        const p2Team = this.teamSize === 3 ? [rivalMit, 'duelista', 'destructor'] : [rivalMit];
+        MultiplayerManager.battleStartInProgress = true;
+        try {
+          if (!fromRemote && !isLocalPractice) await MultiplayerManager.markRoomInBattle();
+          const setup = window.MITSCombatSync.getBattleSetup(MultiplayerManager.currentRoom || room, MultiplayerManager.userId);
+          if (!setup) throw new Error('No se pudo identificar a los dos jugadores de esta sala.');
 
-        CombatEngine.initMatch({
-          p1TeamIds: p1Team,
-          p2TeamIds: p2Team,
-          mode: this.selectedMode,
-          p1Name: isHost ? room.hostName : room.guestName,
-          p2Name: isHost ? (room.guestName || 'Centinela_IA') : room.hostName
-        });
-        this.navigate('battle');
+          this.selectedMode = setup.mode;
+          this.teamSize = setup.teamSize;
+          CombatEngine.localPlayerNumber = setup.localPlayerNumber;
+          CombatEngine.initMatch({
+            p1TeamIds: setup.p1TeamIds,
+            p2TeamIds: setup.p2TeamIds,
+            mode: setup.mode,
+            p1Name: setup.p1Name,
+            p2Name: setup.p2Name
+          });
+          MultiplayerManager.activeBattleRoomCode = roomCode;
+          this.navigate('battle');
+        } catch (error) {
+          console.error('[Game] Error al iniciar la partida:', error);
+          if (!fromRemote) {
+            Game.toast(error.message || 'No se pudo iniciar la batalla.', 'error');
+            return false;
+          }
+          throw error;
+        } finally {
+          MultiplayerManager.battleStartInProgress = false;
+        }
       },
 
       render() {
@@ -2997,7 +3098,10 @@
                 <button onclick="Game.navigate('multiplayer')" class="btn-game btn-secondary px-5 py-3 text-xs">VOLVER A MULTIJUGADOR</button>
               </div>`;
         }
-        const hasGuest = !!room.guestId;
+        const hasGuest = !!(room.guestUid || room.guestId);
+        const isRoomHost = room.isBotOpponent === true ||
+          (room.hostUid || room.hostId) === MultiplayerManager.userId;
+        const isBattlePreparing = room.status === 'building';
 
         return `
           <div class="screen-enter max-w-5xl mx-auto w-full space-y-5 my-auto">
@@ -3063,9 +3167,14 @@
               </div>
 
               <div>
-                <button ${(!hasGuest || MultiplayerManager.isJoiningRoom) ? 'disabled' : ''} onclick="Game.startMultiplayerBattle(false)" class="btn-game btn-primary w-full py-4 text-sm sm:text-base">
-                  ⚔️ INICIAR COMBATE
-                </button>
+                ${isRoomHost
+                  ? `<button ${(!hasGuest || MultiplayerManager.isJoiningRoom || isBattlePreparing || MultiplayerManager.battleStartInProgress) ? 'disabled' : ''} onclick="Game.startMultiplayerBattle(false)" class="btn-game btn-primary w-full py-4 text-sm sm:text-base">
+                      ⚔️ INICIAR COMBATE
+                    </button>`
+                  : `<div class="w-full tactical-panel px-4 py-4 text-center border-amber-400/30">
+                      <div class="font-display font-bold text-amber-300 text-sm">${isBattlePreparing ? 'PREPARANDO BATALLA…' : 'ESPERANDO AL ANFITRIÓN'}</div>
+                      <p class="text-xs text-slate-400 mt-1">El combate comenzará automáticamente cuando el anfitrión lo inicie.</p>
+                    </div>`}
               </div>
             </div>
           </div>
@@ -3178,7 +3287,14 @@
         const u1 = CombatEngine.getActive(1);
         const u2 = CombatEngine.getActive(2);
         const activeUnit = CombatEngine.getActive(s.activePlayer);
-        const isHumanTurn = s.phase === 'ready' && (s.mode === 'local' || s.activePlayer === 1);
+        const isHumanTurn = s.phase === 'ready' && (
+          s.mode === 'local' ||
+          (s.mode === 'ai' && s.activePlayer === 1) ||
+          (s.mode === 'online' && s.activePlayer === CombatEngine.localPlayerNumber)
+        );
+        const surrenderWinner = s.mode === 'online'
+          ? (CombatEngine.localPlayerNumber === 1 ? 2 : 1)
+          : (s.activePlayer === 1 ? 2 : 1);
 
         const topBar = document.getElementById('battle-top-bar');
         if (topBar) {
@@ -3253,7 +3369,7 @@
               <div class="text-xs text-slate-300">
                 Núcleo Activo: <strong class="text-white font-display">${activeUnit.name}</strong> — <span class="text-amber-400">${MIT_ROSTER.find(m=>m.id===activeUnit.id).passiveName}</span>
               </div>
-              <button onclick="CombatEngine.finishMatch(${s.activePlayer === 1 ? 2 : 1})" class="text-[11px] font-mono-tech text-slate-400 hover:text-rose-400">Rendirse</button>
+              <button onclick="CombatEngine.finishMatch(${surrenderWinner})" class="text-[11px] font-mono-tech text-slate-400 hover:text-rose-400">Rendirse</button>
             </div>
 
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -3312,7 +3428,10 @@
 
       viewVictoryDefeat() {
         const s = CombatEngine.state;
-        const won = s && s.winner === 1;
+        const localPlayer = s && s.mode === 'online' ? CombatEngine.localPlayerNumber : 1;
+        const won = s && s.winner === localPlayer;
+        const localDamage = s ? (localPlayer === 1 ? s.stats.p1DamageDealt : s.stats.p2DamageDealt) : 0;
+        const localDodges = s ? (localPlayer === 1 ? s.stats.p1Dodges : s.stats.p2Dodges) : 0;
         const profile = ProfileManager.get();
 
         return `
@@ -3334,11 +3453,11 @@
             <div class="grid grid-cols-3 gap-3 bg-slate-950/90 p-4 rounded-2xl border border-slate-800">
               <div>
                 <div class="text-[11px] font-mono-tech text-slate-400">DAÑO INFLIGIDO</div>
-                <div class="font-display text-2xl font-bold text-white">${s ? s.stats.p1DamageDealt : 0}</div>
+                <div class="font-display text-2xl font-bold text-white">${localDamage}</div>
               </div>
               <div>
                 <div class="text-[11px] font-mono-tech text-slate-400">ESQUIVAS</div>
-                <div class="font-display text-2xl font-bold text-sky-400">${s ? s.stats.p1Dodges : 0}</div>
+                <div class="font-display text-2xl font-bold text-sky-400">${localDodges}</div>
               </div>
               <div>
                 <div class="text-[11px] font-mono-tech text-slate-400">XP GANADA</div>
