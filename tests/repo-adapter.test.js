@@ -140,7 +140,8 @@ test('the Firebase Compat facade redirects writes into rooms and supplies requir
     const db = root.firebase.database();
     await db.ref('mits_rooms/ROOM1').set({
         code: 'ROOM1', hostId: 'host-uid', guestId: null,
-        status: 'waiting', createdAt: 1700000000000
+        status: 'waiting', isPublic: true, name: 'Test Room',
+        hostName: 'Host', teamSize: 1, createdAt: 1700000000000
     });
 
     const createCall = calls.find(call => call[0] === 'set' && call[1] === 'rooms/ROOM1');
