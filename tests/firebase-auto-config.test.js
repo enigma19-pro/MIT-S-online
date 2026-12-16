@@ -49,7 +49,7 @@ test('the game waits for anonymous authentication before treating a room as onli
     assert.match(html, /this\.connectionPromise/);
     assert.match(html, /async ensureConnection\(\)/);
     assert.match(html, /await this\.ensureConnection\(\)/);
-    assert.match(html, /connectionState = 'connected'/);
+    assert.match(html, /connectionState = this\.isConnected \? 'connected' : 'offline'/);
     assert.match(html, /connectionState = 'offline'/);
 });
 
