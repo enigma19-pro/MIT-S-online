@@ -1180,6 +1180,91 @@
         return !!(this.isConnected && this.db && this.auth && this.auth.currentUser);
       },
 
+      async applyPublicRoomsSnapshot(listings) {
+        const token = ++this.publicRoomsRefreshToken;
+        const entries = Object.entries(listings || {}).slice(0, 40);
+        const lifecycle = window.MITSOnlineRoomLifecycle;
+
+        const rooms = await Promise.all(entries.map(async ([code, listing]) => {
+          try {
+            const snapshot = await this.db.ref('mits_rooms/' + code).get();
+            if (!snapshot.exists()) return null;
+            const room = snapshot.val();
+            const available = lifecycle && typeof lifecycle.isPublicRoomAvailable === 'function'
+              ? lifecycle.isPublicRoomAvailable(listing, room, Date.now())
+              : !!(listing && room && listing.status === 'waiting' && room.status === 'waiting'
+                && room.isPublic === true && !room.guestUid && !room.guestId
+                && listing.hostUid === room.hostUid && Number(listing.expiresAt) > Date.now());
+            if (!available) return null;
+            return {
+              code,
+              name: listing.name || room.name || 'Arena pública',
+              host: listing.hostName || room.hostName || 'Operador',
+              mode: String(listing.teamSize || room.teamSize || 1) + 'v' + String(listing.teamSize || room.teamSize || 1),
+              status: 'Abierta',
+              ping: 'EN LÍNEA',
+              isBotRoom: false
+            };
+          } catch (error) {
+            return null;
+          }
+        }));
+
+        if (token !== this.publicRoomsRefreshToken) return;
+        this.publicRooms = rooms.filter(Boolean).sort((a, b) => a.code.localeCompare(b.code));
+        if (Game.currentScreen === 'public_rooms') Game.render();
+      },
+
+      startPublicRoomsRadar() {
+        if (!this.isConnected || !this.db) {
+          this.publicRooms = this.demoPublicRooms.slice();
+          if (Game.currentScreen === 'public_rooms') Game.render();
+          return;
+        }
+        if (this.publicRoomsListener) {
+          this.refreshPublicRooms();
+          return;
+        }
+        const ref = this.db.ref('publicRooms');
+        this.publicRoomsListener = ref;
+        ref.on('value', snapshot => {
+          this.applyPublicRoomsSnapshot(snapshot.val()).catch(error => {
+            console.warn('[MultiplayerManager] No se pudo actualizar el radar público:', error);
+            this.publicRooms = [];
+            if (Game.currentScreen === 'public_rooms') Game.render();
+          });
+        }, error => {
+          console.warn('[MultiplayerManager] Lectura del radar público denegada:', error);
+          this.publicRooms = [];
+          Game.toast('No se pudo leer el radar de salas públicas. Verifica el acceso anónimo de Firebase.', 'warning');
+          if (Game.currentScreen === 'public_rooms') Game.render();
+        });
+      },
+
+      async refreshPublicRooms() {
+        if (!this.isConnected || !this.db) {
+          this.publicRooms = this.demoPublicRooms.slice();
+          if (Game.currentScreen === 'public_rooms') Game.render();
+          return;
+        }
+        try {
+          const snapshot = await this.db.ref('publicRooms').get();
+          await this.applyPublicRoomsSnapshot(snapshot.val());
+        } catch (error) {
+          console.warn('[MultiplayerManager] Error actualizando el radar:', error);
+          this.publicRooms = [];
+          if (Game.currentScreen === 'public_rooms') Game.render();
+        }
+      },
+
+      stopPublicRoomsRadar() {
+        this.publicRoomsRefreshToken++;
+        if (this.publicRoomsListener) {
+          this.publicRoomsListener.off();
+          this.publicRoomsListener = null;
+        }
+      },
+
       updateNetworkBadge() {
         const dot = document.getElementById('net-status-dot');
         const txt = document.getElementById('net-status-text');
