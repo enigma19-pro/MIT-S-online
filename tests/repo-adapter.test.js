@@ -2,124 +2,81 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const vm = require('node:vm');
+const bridge = require('../mits-reference-bridge.js');
 
-const root = path.join(__dirname, '..');
-const rules = require('../game-rules.js');
-const lifecycle = require('../online-room-lifecycle.js');
-
-function loadRenderer() {
-    const window = {};
-    const React = {
-        useRef: () => ({ current: null }),
-        useEffect: () => {},
-        createElement: () => ({})
-    };
-    const source = fs.readFileSync(path.join(root, 'mit-procedural-renderer.js'), 'utf8');
-    vm.runInNewContext(source, { window, React }, { filename: 'mit-procedural-renderer.js' });
-    return window;
-}
-
-function loadAdapter() {
-    const rendererWindow = loadRenderer();
-    const firebaseCalls = [];
-    const firebase = {
-        db: { id: 'test-db' },
-        ready: Promise.resolve({ uid: 'adapter-test' }),
-        ref: (db, refPath) => { firebaseCalls.push(['ref', db, refPath]); return { path: refPath }; },
-        set: (...args) => { firebaseCalls.push(['set', ...args]); return Promise.resolve(); },
-        update: (...args) => { firebaseCalls.push(['update', ...args]); return Promise.resolve(); },
-        get: (...args) => { firebaseCalls.push(['get', ...args]); return Promise.resolve(); },
-        onValue: (...args) => { firebaseCalls.push(['onValue', ...args]); return () => {}; },
-        off: (...args) => { firebaseCalls.push(['off', ...args]); },
-        runTransaction: (...args) => { firebaseCalls.push(['runTransaction', ...args]); return Promise.resolve(); },
-        onDisconnect: (...args) => { firebaseCalls.push(['onDisconnect', ...args]); return { remove: () => Promise.resolve() }; }
-    };
-    const window = {
-        MITSGameRules: rules,
-        MITSOnlineRoomLifecycle: lifecycle,
-        MITSProcedural: rendererWindow.MITSProcedural,
-        MITBattleArena: rendererWindow.MITBattleArena,
-        MITSFirebase: firebase,
-        addEventListener: () => {},
-        removeEventListener: () => {}
-    };
-    const source = fs.readFileSync(path.join(root, 'mit-repo-adapter.js'), 'utf8');
-    vm.runInNewContext(source, { window }, { filename: 'mit-repo-adapter.js' });
-    return { adapter: window.MitRepoAdapter, window, firebaseCalls };
-}
-
-test('adapter exposes and delegates every current game-rules API', () => {
-    const { adapter } = loadAdapter();
-    const methods = [
-        'isSuccessfulAttack', 'resolveDefense', 'resolveHpAfterDamage',
-        'findAvailableMitIndex', 'resolveMitDefeat', 'createPassiveState',
-        'normalizePassiveState', 'beginPassiveAttackTurn', 'resolvePassiveAttack',
-        'resolvePassiveDefense', 'applyPassiveDamageConsequences', 'advancePassiveTurn',
-        'clearTemporaryPassiveEffects', 'activateBerserkerSecondPhase'
-    ];
-
-    for (const method of methods) {
-        assert.equal(typeof adapter.rules[method], 'function', `rules.${method} must be exposed`);
-        assert.equal(typeof rules[method], 'function', `game-rules.js must export ${method}`);
-    }
-    assert.equal(adapter.rules.isSuccessfulAttack([4], 4), true);
-    assert.equal(adapter.rules.PASSIVE_CLASS_IDS, rules.PASSIVE_CLASS_IDS);
-
-    const berserker = {
-        id: 'test-berserker',
-        classData: { id: 'Resistente1' },
-        passiveState: { ...rules.createPassiveState('Resistente1'), berserkerPhase: 1 }
-    };
-    const phaseTwo = adapter.rules.activateBerserkerSecondPhase(berserker, [1], [2, 3, 4, 5, 6]);
-    assert.equal(phaseTwo.passiveState.berserkerPhase, 2, 'both dice arrays must be forwarded');
-    assert.deepEqual(phaseTwo.attackNums, [1]);
-    assert.deepEqual(phaseTwo.evadeNums, [2, 3, 4, 5, 6]);
+test('the reference bridge converts paths and lifecycle statuses without changing the UI vocabulary', () => {
+    assert.equal(bridge.mapPath('mits_rooms/ABCD'), 'rooms/ABCD');
+    assert.equal(bridge.mapPath('/mits_rooms/ABCD/status/'), 'rooms/ABCD/status');
+    assert.equal(bridge.toDatabaseStatus('in_battle'), 'battle');
+    assert.equal(bridge.toLegacyStatus('building'), 'in_battle');
+    assert.deepEqual(bridge.roomInfo('mits_rooms/ABCD/chat'), {
+        code: 'ABCD', isRoot: false, relativePath: 'chat'
+    });
 });
 
-test('adapter exposes and delegates every current room-lifecycle API', () => {
-    const { adapter } = loadAdapter();
-    const methods = [
-        'explicitExitPatch', 'getPlayerNumber', 'hasPlayerPresence',
-        'isPublicRoomAvailable', 'isWaitingRoomExpired',
-        'presenceTimeoutPatch', 'waitingRoomExpiryPatch'
-    ];
+test('new reference rooms are shaped for the existing authenticated RTDB rules', () => {
+    const now = 1700000000000;
+    const room = bridge.normalizeRoomForWrite({
+        code: 'ABCD', hostId: 'host-uid', guestId: null,
+        status: 'waiting', createdAt: now, isPublic: true,
+        state: { hp1: 10, hp2: 20 }
+    }, 'host-uid', now);
 
-    for (const method of methods) {
-        assert.equal(typeof adapter.lifecycle[method], 'function', `lifecycle.${method} must be exposed`);
-        assert.equal(typeof lifecycle[method], 'function', `online-room-lifecycle.js must export ${method}`);
-    }
-    assert.equal(adapter.lifecycle.getPlayerNumber({ hostUid: 'host' }, 'host'), 1);
-    assert.equal(adapter.lifecycle.ACTIVE_ROOM_STATUSES, lifecycle.ACTIVE_ROOM_STATUSES);
+    assert.equal(room.hostUid, 'host-uid');
+    assert.equal(room.guestUid, null);
+    assert.equal(room.status, 'waiting');
+    assert.equal(room.expiresAt, now + bridge.ROOM_TTL_MS);
+    assert.ok(room.presence.player1);
+    assert.equal(room.presence.player2, undefined);
 });
 
-test('adapter uses the real procedural renderer exports and translates legacy class IDs', () => {
-    const { adapter, window } = loadAdapter();
-    assert.ok(window.MITSProcedural.MIT_ROSTER.length > 0);
-    assert.equal(typeof window.MITSProcedural.MitRenderer.drawMit, 'function');
-    assert.equal(adapter.renderer.getBattleArenaComponent(), window.MITBattleArena);
-    assert.equal(adapter.renderer.toRosterId('Agil1'), 'evasivo');
-    assert.equal(adapter.renderer.toRosterId('Normal1'), 'tecnico');
-    assert.equal(adapter.renderer.toClassId('duelista'), 'Dano2');
+test('guest joins and leaves are mirrored to the secure uid and presence fields', () => {
+    const joined = bridge.normalizeRoomPatchForWrite({
+        guestId: 'guest-uid', guestName: 'Guest', guestReady: true
+    }, 'guest-uid', 100);
+    assert.equal(joined.guestUid, 'guest-uid');
+    assert.equal(joined['presence/player2'].connected, true);
+
+    const left = bridge.normalizeRoomPatchForWrite({ guestId: null }, 'guest-uid', 200);
+    assert.equal(left.guestUid, null);
+    assert.equal(left.guestId, null);
+    assert.equal(left.guestReady, false);
+    assert.equal(left['presence/player2'], null);
 });
 
-test('Firebase adapter delegates to the existing client without creating another client', async () => {
-    const { adapter, firebaseCalls } = loadAdapter();
-    const roomRef = adapter.firebase.ref('rooms/ABCD');
-    await adapter.firebase.set(roomRef, { status: 'waiting' });
-    await adapter.firebase.update(roomRef, { player1Name: 'Test' });
-    await adapter.firebase.get(roomRef);
-    adapter.firebase.onValue(roomRef, () => {});
-    adapter.firebase.off(roomRef, 'value', () => {});
-    await adapter.firebase.runTransaction(roomRef, current => current);
-    adapter.firebase.onDisconnect(roomRef);
+test('the bridge exposes the legacy hook names expected by the reference index', () => {
+    const calls = [];
+    const root = {
+        MITSGameRules: { isSuccessfulAttack: () => true },
+        MITSOnlineRoomLifecycle: {
+            ACTIVE_ROOM_STATUSES: ['building', 'battle', 'berserker_build', 'gameover'],
+            getPlayerNumber: () => 1,
+            presenceTimeoutPatch: () => ({ status: 'player_left' }),
+            explicitExitPatch: () => ({ status: 'player_left' })
+        },
+        MITSProcedural: {
+            MIT_ROSTER: [{ id: 'evasivo' }],
+            MitRenderer: { drawMit: (...args) => calls.push(args) }
+        },
+        firebase: null
+    };
+    bridge.install(root);
+    assert.equal(typeof root.MITGameRules.validateState, 'function');
+    assert.equal(typeof root.OnlineRoomLifecycle.onRoomCreated, 'function');
+    assert.equal(typeof root.MitProceduralRenderer.drawMit, 'function');
+    assert.equal(root.MitProceduralRenderer.drawMit({
+        ctx: {}, mitId: 'Agil1', x: 1, y: 2, radius: 3,
+        time: 4, animState: 'idle', facing: 1
+    }), true);
+    assert.equal(calls[0][1], 'evasivo');
+});
 
-    assert.equal(adapter.firebase.getClient().db.id, 'test-db');
-    assert.equal(await adapter.firebase.getReadyPromise().then(user => user.uid), 'adapter-test');
-    assert.equal(adapter.firebase.playerPresenceRef('ABCD', 2, 'guest').path, 'rooms/ABCD/presence/player2/guest');
-    assert.deepEqual(firebaseCalls.map(call => call[0]), [
-        'ref', 'set', 'update', 'get', 'onValue', 'off', 'runTransaction', 'onDisconnect', 'ref'
-    ]);
+test('the room state normalizer keeps the legacy UI field names on reads', () => {
+    const room = bridge.normalizeRoomForUI({
+        hostUid: 'h', guestUid: 'g', status: 'battle'
+    });
+    assert.equal(room.hostId, 'h');
+    assert.equal(room.guestId, 'g');
+    assert.equal(room.status, 'in_battle');
 });
