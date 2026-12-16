@@ -80,3 +80,77 @@ test('the room state normalizer keeps the legacy UI field names on reads', () =>
     assert.equal(room.guestId, 'g');
     assert.equal(room.status, 'in_battle');
 });
+
+
+test('the Firebase Compat facade redirects writes into rooms and supplies required security metadata', async () => {
+    const calls = [];
+    const stored = new Map();
+    const nativeDb = {
+        ref(path) {
+            return {
+                path,
+                set(value) {
+                    calls.push(['set', path, value]);
+                    stored.set(path, value);
+                    return Promise.resolve();
+                },
+                update(patch) {
+                    calls.push(['update', path, patch]);
+                    const current = stored.get(path) || {};
+                    stored.set(path, { ...current, ...patch });
+                    return Promise.resolve();
+                },
+                get() {
+                    const value = stored.get(path) || null;
+                    return Promise.resolve({
+                        val: () => value,
+                        exists: () => value !== null
+                    });
+                },
+                onDisconnect: () => ({ remove: () => Promise.resolve() }),
+                on(eventName, callback) {
+                    if (path === '.info/connected') callback({ val: () => true });
+                    return callback;
+                },
+                off() {},
+                remove() { return Promise.resolve(); }
+            };
+        }
+    };
+    const root = {
+        MITSGameRules: {},
+        MITSOnlineRoomLifecycle: {
+            ACTIVE_ROOM_STATUSES: ['building', 'battle', 'berserker_build', 'gameover'],
+            getPlayerNumber: () => 1,
+            presenceTimeoutPatch: () => null,
+            explicitExitPatch: () => null
+        },
+        MITSProcedural: null,
+        firebase: {
+            auth: () => ({ currentUser: { uid: 'host-uid' } }),
+            database: () => nativeDb
+        }
+    };
+
+    bridge.install(root);
+    const db = root.firebase.database();
+    await db.ref('mits_rooms/ROOM1').set({
+        code: 'ROOM1', hostId: 'host-uid', guestId: null,
+        status: 'waiting', createdAt: 1700000000000
+    });
+
+    const createCall = calls.find(call => call[0] === 'set' && call[1] === 'rooms/ROOM1');
+    assert.ok(createCall, 'the write must target the protected rooms path');
+    assert.equal(createCall[2].hostUid, 'host-uid');
+    assert.ok(createCall[2].expiresAt > createCall[2].createdAt);
+    assert.ok(createCall[2].presence.player1);
+
+    await db.ref('mits_rooms/ROOM1').update({ guestId: 'guest-uid', guestName: 'Guest' });
+    const joinCall = calls.find(call => call[0] === 'update' && call[1] === 'rooms/ROOM1');
+    assert.equal(joinCall[2].guestUid, 'guest-uid');
+    assert.ok(joinCall[2]['presence/player2']);
+
+    await db.ref('mits_rooms/ROOM1/status').set('in_battle');
+    const statusCalls = calls.filter(call => call[0] === 'set' && call[1] === 'rooms/ROOM1/status');
+    assert.deepEqual(statusCalls.map(call => call[2]), ['building', 'battle']);
+});
