@@ -32,8 +32,9 @@ test('the deployed Firebase rules remain on the protected rooms schema', () => {
 
 test('a reference-index room exit is translated to a lifecycle patch, not an unrestricted delete', () => {
     assert.match(bridge, /explicitExitPatch\(latestRoom, uid\)/);
-    assert.match(bridge, /status: 'cancelled', closeReason: 'host_cancelled'/);
-    assert.match(bridge, /disconnectedPlayer/);
+    assert.match(bridge, /explicitExitPatch\(latestRoom, uid\)/);
+    assert.match(bridge, /nativeRef\.update\(patch\)/);
+    assert.doesNotMatch(bridge, /if \(!info \|\| !info\.isRoot\) return nativeRef\.remove\(\);[\s\S]{0,300}return nativeRef\.remove\(\);/);
 });
 
 
