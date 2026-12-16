@@ -71,6 +71,6 @@ test('online result and profile use the local player side, not always P1', () =>
 test('online surrender always awards the opponent of the local player and is published by the surrendering player', () => {
     assert.match(html, /const surrenderWinner = s\.mode === 'online'/);
     assert.match(html, /CombatEngine\.localPlayerNumber === 1 \? 2 : 1/);
-    assert.match(html, /finishMatch\(surrenderWinner\)/);
+    assert.match(html, /finishMatch\(\\$\{surrenderWinner\}\)/);
     assert.match(html, /syncBattleState\(s, this\.localPlayerNumber\)/);
 });
