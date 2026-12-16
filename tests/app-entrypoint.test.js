@@ -52,3 +52,13 @@ test('the index preserves the full tactical visual and screen structure', () => 
         'ProfileManager', 'viewPublicRooms', 'viewBattlefield'
     ]) assert.ok(html.includes(required), 'missing reference feature: ' + required);
 });
+
+
+test('the public room radar uses authenticated live listings instead of presenting demo bots as real players', () => {
+    assert.match(html, /db\.ref\('publicRooms'\)/);
+    assert.match(html, /isPublicRoomAvailable/);
+    assert.match(html, /JUGADOR REAL/);
+    assert.match(html, /IA LOCAL/);
+    assert.match(html, /startPublicRoomsRadar/);
+    assert.match(html, /stopPublicRoomsRadar/);
+});
