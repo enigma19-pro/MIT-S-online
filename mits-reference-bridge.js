@@ -179,25 +179,38 @@
             presenceTimers.delete(key);
             try {
                 const roomRef = db.ref('rooms/' + code);
-                const latestSnapshot = await roomRef.get();
-                if (!latestSnapshot.exists()) return;
-                const latest = latestSnapshot.val();
-                if (!latest || isPresenceAlive(latest.presence && latest.presence['player' + opponentNum])) return;
-                const patch = lifecycle.presenceTimeoutPatch(latest, playerNum, opponentNum);
-                if (patch) {
+                // La comprobación y el cambio de estado ocurren en una transacción:
+                // una reconexión simultánea aborta el cierre en lugar de perder la carrera.
+                const transaction = await roomRef.transaction(current => {
+                    if (!current || isPresenceAlive(current.presence && current.presence['player' + opponentNum])) {
+                        return;
+                    }
+                    const patch = lifecycle.presenceTimeoutPatch(current, playerNum, opponentNum);
+                    if (!patch) return;
+
+                    const nextRoom = Object.assign({}, current, patch);
                     if (patch.guestUid === null) {
-                        patch.guestId = null;
-                        patch.guestName = null;
-                        patch.guestReady = false;
-                        patch['presence/player2'] = null;
+                        nextRoom.guestUid = null;
+                        nextRoom.guestId = null;
+                        nextRoom.guestName = null;
+                        nextRoom.guestReady = false;
+                        nextRoom.player2Name = '';
+                        nextRoom.presence = Object.assign({}, current.presence || {});
+                        delete nextRoom.presence.player2;
                     }
-                    await roomRef.update(patch);
-                    const listingRef = db.ref('publicRooms/' + code);
-                    if (patch.guestUid === null && latest.isPublic === true && latest.status === 'waiting') {
-                        await listingRef.set(createPublicListing(latest));
-                    } else if (patch.status === 'cancelled' || patch.status === 'player_left') {
-                        await listingRef.remove();
-                    }
+                    delete nextRoom['presence/player2'];
+                    return nextRoom;
+                });
+
+                if (!transaction || !transaction.committed) return;
+                const updatedRoom = transaction.snapshot && transaction.snapshot.val();
+                if (!updatedRoom) return;
+                const listingRef = db.ref('publicRooms/' + code);
+                if (updatedRoom.status === 'waiting' && updatedRoom.isPublic === true
+                    && !updatedRoom.guestUid && updatedRoom.hostUid === uid) {
+                    await listingRef.set(createPublicListing(updatedRoom));
+                } else {
+                    await listingRef.remove().catch(() => {});
                 }
             } catch (error) {
                 if (root.console && typeof root.console.warn === 'function') {
