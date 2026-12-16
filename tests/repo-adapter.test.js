@@ -5,11 +5,12 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const bridge = require('../mits-reference-bridge.js');
 
-test('the reference bridge converts paths and lifecycle statuses without changing the UI vocabulary', () => {
+test('the reference bridge keeps preparation separate and maps only final battle to the legacy start signal', () => {
     assert.equal(bridge.mapPath('mits_rooms/ABCD'), 'rooms/ABCD');
     assert.equal(bridge.mapPath('/mits_rooms/ABCD/status/'), 'rooms/ABCD/status');
     assert.equal(bridge.toDatabaseStatus('in_battle'), 'battle');
-    assert.equal(bridge.toLegacyStatus('building'), 'in_battle');
+    assert.equal(bridge.toLegacyStatus('building'), 'building');
+    assert.equal(bridge.toLegacyStatus('battle'), 'in_battle');
     assert.deepEqual(bridge.roomInfo('mits_rooms/ABCD/chat'), {
         code: 'ABCD', isRoot: false, relativePath: 'chat'
     });
