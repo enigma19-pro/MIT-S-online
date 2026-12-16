@@ -1205,7 +1205,7 @@
 
         const rooms = await Promise.all(entries.map(async ([code, listing]) => {
           try {
-            const snapshot = await this.db.ref(\`mits_rooms/\${code}\`).get();
+            const snapshot = await this.db.ref('mits_rooms/' + code).get();
             if (!snapshot.exists()) return null;
             const room = snapshot.val();
             const available = lifecycle && typeof lifecycle.isPublicRoomAvailable === 'function'
@@ -1218,7 +1218,7 @@
               code,
               name: listing.name || room.name || 'Arena pública',
               host: listing.hostName || room.hostName || 'Operador',
-              mode: \`\${listing.teamSize || room.teamSize || 1}v\${listing.teamSize || room.teamSize || 1}\`,
+              mode: String(listing.teamSize || room.teamSize || 1) + 'v' + String(listing.teamSize || room.teamSize || 1),
               status: 'Abierta',
               ping: 'EN LÍNEA',
               isBotRoom: false
