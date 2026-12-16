@@ -1104,13 +1104,17 @@
       isConnected: false,
       currentRoom: null,
       roomListener: null,
-      publicRooms: [
-        { code: 'NEXUS7', name: 'Arena Central Ranked', host: 'Kael_Vortex', mode: '1v1', status: 'Abierta', ping: '24ms', isBotRoom: true, botMit: 'duelista' },
-        { code: 'ESFERA', name: 'Laboratorio de Núcleos', host: 'Dra_Lyra', mode: '1v1', status: 'Abierta', ping: '31ms', isBotRoom: true, botMit: 'tecnico' },
-        { code: 'TITAN9', name: 'Asedio Pesado 3v3', host: 'BastionPrime', mode: '3v3', status: 'Abierta', ping: '42ms', isBotRoom: true, botMit: 'muralla' }
+      demoPublicRooms: [
+        { code: 'NEXUS7', name: 'Arena Central Ranked', host: 'Kael_Vortex', mode: '1v1', status: 'IA', ping: 'LOCAL', isBotRoom: true, botMit: 'duelista' },
+        { code: 'ESFERA', name: 'Laboratorio de Núcleos', host: 'Dra_Lyra', mode: '1v1', status: 'IA', ping: 'LOCAL', isBotRoom: true, botMit: 'tecnico' },
+        { code: 'TITAN9', name: 'Asedio Pesado 3v3', host: 'BastionPrime', mode: '3v3', status: 'IA', ping: 'LOCAL', isBotRoom: true, botMit: 'muralla' }
       ],
+      publicRooms: [],
+      publicRoomsListener: null,
+      publicRoomsRefreshToken: 0,
 
       init() {
+        this.publicRooms = this.demoPublicRooms.slice();
         let config = null;
         try {
           if (typeof __firebase_config !== 'undefined' && __firebase_config) {
@@ -1136,9 +1140,12 @@
               this.auth.signInAnonymously().then(cred => {
                 if (cred && cred.user) this.userId = cred.user.uid;
                 this.isConnected = !!this.db;
+                this.publicRooms = [];
                 this.updateNetworkBadge();
+                if (Game.currentScreen === 'public_rooms') this.startPublicRoomsRadar();
               }).catch(() => {
-                this.isConnected = !!this.db;
+                this.isConnected = false;
+                this.publicRooms = this.demoPublicRooms.slice();
                 this.updateNetworkBadge();
               });
             } else {
@@ -1188,6 +1195,91 @@
         } else {
           dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
           txt.textContent = modulesActive > 0 ? `MODO LOCAL/IA + REPO (${modulesActive})` : 'MODO TÁCTICO / IA';
+        }
+      },
+
+      async applyPublicRoomsSnapshot(listings) {
+        const token = ++this.publicRoomsRefreshToken;
+        const entries = Object.entries(listings || {}).slice(0, 40);
+        const lifecycle = window.MITSOnlineRoomLifecycle;
+
+        const rooms = await Promise.all(entries.map(async ([code, listing]) => {
+          try {
+            const snapshot = await this.db.ref(\`mits_rooms/\${code}\`).get();
+            if (!snapshot.exists()) return null;
+            const room = snapshot.val();
+            const available = lifecycle && typeof lifecycle.isPublicRoomAvailable === 'function'
+              ? lifecycle.isPublicRoomAvailable(listing, room, Date.now())
+              : !!(listing && room && listing.status === 'waiting' && room.status === 'waiting'
+                && room.isPublic === true && !room.guestUid && !room.guestId
+                && listing.hostUid === room.hostUid && Number(listing.expiresAt) > Date.now());
+            if (!available) return null;
+            return {
+              code,
+              name: listing.name || room.name || 'Arena pública',
+              host: listing.hostName || room.hostName || 'Operador',
+              mode: \`\${listing.teamSize || room.teamSize || 1}v\${listing.teamSize || room.teamSize || 1}\`,
+              status: 'Abierta',
+              ping: 'EN LÍNEA',
+              isBotRoom: false
+            };
+          } catch (error) {
+            return null;
+          }
+        }));
+
+        if (token !== this.publicRoomsRefreshToken) return;
+        this.publicRooms = rooms.filter(Boolean).sort((a, b) => a.code.localeCompare(b.code));
+        if (Game.currentScreen === 'public_rooms') Game.render();
+      },
+
+      startPublicRoomsRadar() {
+        if (!this.isConnected || !this.db) {
+          this.publicRooms = this.demoPublicRooms.slice();
+          if (Game.currentScreen === 'public_rooms') Game.render();
+          return;
+        }
+        if (this.publicRoomsListener) {
+          this.refreshPublicRooms();
+          return;
+        }
+        const ref = this.db.ref('publicRooms');
+        this.publicRoomsListener = ref;
+        ref.on('value', snapshot => {
+          this.applyPublicRoomsSnapshot(snapshot.val()).catch(error => {
+            console.warn('[MultiplayerManager] No se pudo actualizar el radar público:', error);
+            this.publicRooms = [];
+            if (Game.currentScreen === 'public_rooms') Game.render();
+          });
+        }, error => {
+          console.warn('[MultiplayerManager] Lectura del radar público denegada:', error);
+          this.publicRooms = [];
+          Game.toast('No se pudo leer el radar de salas públicas. Verifica el acceso anónimo de Firebase.', 'warning');
+          if (Game.currentScreen === 'public_rooms') Game.render();
+        });
+      },
+
+      async refreshPublicRooms() {
+        if (!this.isConnected || !this.db) {
+          this.publicRooms = this.demoPublicRooms.slice();
+          if (Game.currentScreen === 'public_rooms') Game.render();
+          return;
+        }
+        try {
+          const snapshot = await this.db.ref('publicRooms').get();
+          await this.applyPublicRoomsSnapshot(snapshot.val());
+        } catch (error) {
+          console.warn('[MultiplayerManager] Error actualizando el radar:', error);
+          this.publicRooms = [];
+          if (Game.currentScreen === 'public_rooms') Game.render();
+        }
+      },
+
+      stopPublicRoomsRadar() {
+        this.publicRoomsRefreshToken++;
+        if (this.publicRoomsListener) {
+          this.publicRoomsListener.off();
+          this.publicRoomsListener = null;
         }
       },
 
@@ -2251,8 +2343,11 @@
 
       navigate(screen) {
         AudioEngine.click();
+        const previousScreen = this.currentScreen;
         this.currentScreen = screen;
         this.render();
+        if (screen === 'public_rooms') MultiplayerManager.startPublicRoomsRadar();
+        else if (previousScreen === 'public_rooms') MultiplayerManager.stopPublicRoomsRadar();
       },
 
       toast(message, type = 'info') {
@@ -2715,19 +2810,22 @@
                 <h2 class="font-display text-2xl font-bold text-white">RADAR DE SALAS PÚBLICAS</h2>
                 <p class="text-xs text-slate-400">Salas abiertas listas para iniciar combate.</p>
               </div>
-              <div class="flex gap-2">
+              <div class="flex flex-wrap gap-2">
+                <button onclick="MultiplayerManager.refreshPublicRooms()" class="btn-game btn-secondary px-3.5 py-2 text-xs">↻ Actualizar</button>
                 <button onclick="Game.navigate('create_room')" class="btn-game btn-primary px-3.5 py-2 text-xs">+ Crear</button>
                 <button onclick="Game.navigate('multiplayer')" class="btn-game btn-secondary px-3.5 py-2 text-xs">← Volver</button>
               </div>
             </div>
 
             <div class="space-y-3">
-              ${MultiplayerManager.publicRooms.map(r => `
+              ${MultiplayerManager.publicRooms.length
+                ? MultiplayerManager.publicRooms.map(r => `
                 <div class="tactical-card p-4 flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <div class="flex items-center gap-2">
                       <span class="font-display font-bold text-base text-white">${r.name}</span>
                       <span class="text-[11px] font-mono-tech px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">${r.mode}</span>
+                      ${r.isBotRoom ? '<span class="text-[10px] font-mono-tech px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">IA LOCAL</span>' : '<span class="text-[10px] font-mono-tech px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">JUGADOR REAL</span>'}
                     </div>
                     <div class="text-xs text-slate-400 mt-1">Anfitrión: <span class="text-slate-200">${r.host}</span> • Código: <span class="font-mono-tech text-amber-400">${r.code}</span></div>
                   </div>
@@ -2736,7 +2834,12 @@
                     <button onclick="MultiplayerManager.joinRoomByCode('${r.code}')" class="btn-game btn-primary px-4 py-2 text-xs">Unirse</button>
                   </div>
                 </div>
-              `).join('')}
+              `).join('')
+                : `<div class="tactical-panel p-8 text-center">
+                    <div class="text-3xl mb-3">📡</div>
+                    <div class="font-display text-lg font-bold text-white mb-1">${MultiplayerManager.isConnected ? 'NO HAY SALAS DISPONIBLES' : 'RADAR EN MODO LOCAL'}</div>
+                    <p class="text-xs text-slate-400">${MultiplayerManager.isConnected ? 'Crea una sala pública y aparecerá aquí mientras esté libre.' : 'Estas partidas son rivales de práctica. Conecta Firebase para descubrir salas públicas de otros jugadores.'}</p>
+                  </div>`}
             </div>
           </div>
         `;
