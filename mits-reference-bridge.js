@@ -221,6 +221,16 @@
         presenceTimers.set(key, timer);
     }
 
+    function releasePresenceSubscription(code, playerNum, root) {
+        const key = code + ':' + playerNum;
+        const subscription = presenceSubscriptions.get(key);
+        if (subscription) {
+            subscription.connectedRef.off('value', subscription.onConnection);
+            presenceSubscriptions.delete(key);
+        }
+        clearPresenceTimer(key, root);
+    }
+
     function registerPresence(db, code, playerNum, root) {
         const auth = root.firebase && typeof root.firebase.auth === 'function' ? root.firebase.auth() : null;
         const uid = auth && auth.currentUser && auth.currentUser.uid;
@@ -382,6 +392,7 @@
                             } else {
                                 await nativeDb.ref('publicRooms/' + info.code).remove().catch(() => {});
                             }
+                            releasePresenceSubscription(info.code, playerNum, root);
                             return;
                         }
                         if (latestRoom && latestRoom.status === 'waiting' && playerNum === 2) {
@@ -397,6 +408,7 @@
                                     ...latestRoom, guestUid: null, guestId: null
                                 })).catch(() => {});
                             }
+                            releasePresenceSubscription(info.code, playerNum, root);
                         }
                     });
                 }
