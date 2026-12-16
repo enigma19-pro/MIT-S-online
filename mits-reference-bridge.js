@@ -27,7 +27,8 @@
     }
 
     function toLegacyStatus(status) {
-        if (status === 'battle' || status === 'building') return 'in_battle';
+        // Only the final database status "battle" may start the combat UI.
+        if (status === 'battle') return 'in_battle';
         return status;
     }
 
