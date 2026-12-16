@@ -860,3 +860,82 @@ input { color: var(--mits-text) !important; }
     border-radius: 21px !important;
   }
 }
+
+
+/* Ajustes de integración para el index táctico de referencia */
+#app-shell {
+  width: 100%;
+  min-width: 0;
+  isolation: isolate;
+}
+#screen-container {
+  align-items: stretch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#screen-container > * {
+  min-width: 0;
+  max-width: 100%;
+}
+#battle-arena-canvas {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  border-radius: 16px;
+  touch-action: manipulation;
+}
+.tactical-panel,
+.tactical-card {
+  min-width: 0;
+}
+button, [role="button"] {
+  touch-action: manipulation;
+}
+input, textarea, select {
+  max-width: 100%;
+}
+@media (max-width: 640px) {
+  #top-hud {
+    gap: 8px;
+    padding-inline: 10px !important;
+  }
+  #top-hud > div:first-child {
+    min-width: 0;
+    gap: 8px;
+  }
+  #top-hud > div:last-child {
+    gap: 6px;
+  }
+  #screen-container {
+    padding: 12px 10px 26px !important;
+    justify-content: flex-start;
+  }
+  #battle-arena-canvas {
+    min-height: 190px;
+    max-height: 300px;
+  }
+  .tactical-die {
+    width: 56px;
+    height: 56px;
+  }
+  .tactical-panel {
+    border-radius: 14px;
+  }
+  #toast-container {
+    right: 10px;
+    bottom: 10px;
+    max-width: min(92vw, 340px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen-enter,
+  .die-rolling,
+  .shake-heavy {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
