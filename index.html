@@ -1116,6 +1116,8 @@
       publicRooms: [],
       publicRoomsListener: null,
       publicRoomsRefreshToken: 0,
+      isJoiningRoom: false,
+      joinError: null,
 
       init() {
         this.publicRooms = this.demoPublicRooms.slice();
@@ -1350,133 +1352,216 @@
       },
 
       async joinRoomByCode(codeInput) {
-        await this.ensureConnection();
         const code = (codeInput || '').trim().toUpperCase();
         if (code.length < 4) {
           Game.toast('Introduce un código de sala válido.', 'error');
           return;
         }
-        const profile = ProfileManager.get();
+        if (this.isJoiningRoom) return;
 
-        const pubMatch = this.publicRooms.find(r => r.code === code);
-        if (pubMatch && !this.isConnected) {
+        const profile = ProfileManager.get();
+        const previousScreen = Game.currentScreen;
+        const demoRoom = this.publicRooms.find(r => r.code === code && r.isBotRoom);
+        let roomRef = null;
+        let seatClaimed = false;
+
+        this.isJoiningRoom = true;
+        this.joinError = null;
+        this.currentRoom = null;
+        Game.currentScreen = 'lobby';
+        Game.render();
+
+        try {
+          await this.ensureConnection();
+
+          // Las salas de práctica de la lista local siguen disponibles sin Firebase.
+          if (!this.isConnected || !this.db || !this.auth || !this.auth.currentUser) {
+            if (demoRoom) {
+              this.currentRoom = {
+                code: demoRoom.code,
+                name: demoRoom.name,
+                isPublic: true,
+                teamSize: demoRoom.mode === '3v3' ? 3 : 1,
+                hostId: 'remote_host',
+                hostName: demoRoom.host,
+                hostReady: true,
+                hostMit: demoRoom.botMit,
+                guestId: this.userId,
+                guestName: profile.callsign,
+                guestReady: true,
+                guestMit: profile.favoriteMit,
+                isBotOpponent: true,
+                status: 'waiting',
+                chat: [{ sender: demoRoom.host, text: '¡Bienvenido a la Esfera! Listo para el combate.' }]
+              };
+              this.isJoiningRoom = false;
+              window.MitRepoAdapter.onRoomEvent('join', this.currentRoom);
+              Game.render();
+              return;
+            }
+            throw new Error(this.connectionError || 'No se pudo conectar con Firebase. Comprueba tu conexión e inténtalo de nuevo.');
+          }
+
+          roomRef = this.db.ref(`mits_rooms/${code}`);
+          const snap = await roomRef.get();
+          if (!snap.exists()) throw new Error('No existe ninguna sala con ese código.');
+
+          const room = snap.val();
+          if (!room || typeof room !== 'object') throw new Error('La sala devolvió datos inválidos.');
+          if (room.status !== 'waiting') {
+            throw new Error('Esta sala ya no está disponible para unirse.');
+          }
+          const currentGuestId = room.guestId || room.guestUid;
+          if (currentGuestId && currentGuestId !== this.userId) {
+            throw new Error('La sala ya está llena.');
+          }
+          if ((room.hostId || room.hostUid) === this.userId) {
+            throw new Error('Ya eres el anfitrión de esta sala.');
+          }
+
+          // Prepara el estado local ANTES de suscribirse y renderizar.
+          // Así, el primer render del lobby nunca recibe currentRoom = null.
           this.currentRoom = {
-            code: pubMatch.code,
-            name: pubMatch.name,
-            isPublic: true,
-            teamSize: pubMatch.mode === '3v3' ? 3 : 1,
-            hostId: 'remote_host',
-            hostName: pubMatch.host,
-            hostReady: true,
-            hostMit: pubMatch.botMit,
+            ...room,
+            hostId: room.hostId || room.hostUid,
             guestId: this.userId,
+            guestUid: this.userId,
             guestName: profile.callsign,
             guestReady: true,
-            guestMit: profile.favoriteMit,
-            isBotOpponent: true,
-            status: 'waiting',
-            chat: [
-              { sender: pubMatch.host, text: '¡Bienvenido a la Esfera! Listo para el combate.' }
-            ]
+            guestMit: room.guestMit || profile.favoriteMit,
+            chat: Array.isArray(room.chat) ? room.chat : []
           };
+          Game.currentScreen = 'lobby';
+          Game.render();
+
+          await roomRef.update({
+            guestId: this.userId,
+            guestName: profile.callsign,
+            guestReady: true
+          });
+          seatClaimed = true;
+
+          this.listenToRoom(code);
+          this.isJoiningRoom = false;
           window.MitRepoAdapter.onRoomEvent('join', this.currentRoom);
-          Game.navigate('lobby');
-          return;
-        }
+          Game.render();
+        } catch (error) {
+          console.error('[MultiplayerManager] No se pudo completar la unión:', error);
 
-        if (this.isConnected && this.db) {
-          try {
-            const snap = await this.db.ref(`mits_rooms/${code}`).get();
-            if (!snap.exists()) {
-              Game.toast('No existe ninguna sala con ese código.', 'error');
-              return;
+          // Si se reservó el asiento pero falló la suscripción, lo libera solo
+          // cuando la sala sigue esperando y todavía pertenece a esta sesión.
+          if (seatClaimed && roomRef) {
+            try {
+              const latest = await roomRef.get();
+              const latestRoom = latest.exists() ? latest.val() : null;
+              const latestGuestId = latestRoom && (latestRoom.guestId || latestRoom.guestUid);
+              if (latestRoom && latestRoom.status === 'waiting' && latestGuestId === this.userId) {
+                await roomRef.update({ guestId: null, guestName: null, guestReady: false });
+              }
+            } catch (releaseError) {
+              console.warn('[MultiplayerManager] No se pudo liberar el asiento tras el error:', releaseError);
             }
-            const room = snap.val();
-            if (room.guestId && room.guestId !== this.userId) {
-              Game.toast('La sala ya está llena.', 'error');
-              return;
-            }
-            await this.db.ref(`mits_rooms/${code}`).update({
-              guestId: this.userId,
-              guestName: profile.callsign,
-              guestReady: true
-            });
-            window.MitRepoAdapter.onRoomEvent('join', { ...room, guestId: this.userId, guestName: profile.callsign });
-            this.listenToRoom(code);
-            Game.navigate('lobby');
-            return;
-          } catch (e) {
-            Game.toast('Error al conectar con la sala.', 'error');
           }
-        }
 
-        this.currentRoom = {
-          code,
-          name: `Arena Enlazada #${code}`,
-          isPublic: false,
-          teamSize: 1,
-          hostId: this.userId,
-          hostName: profile.callsign,
-          hostReady: true,
-          hostMit: profile.favoriteMit,
-          guestId: 'ai_tactical',
-          guestName: 'Centinela_IA',
-          guestReady: true,
-          guestMit: MIT_ROSTER[Math.floor(Math.random() * MIT_ROSTER.length)].id,
-          isBotOpponent: true,
-          status: 'waiting',
-          chat: [
-            { sender: 'SISTEMA', text: `Enlace establecido en canal ${code}.` }
-          ]
-        };
-        window.MitRepoAdapter.onRoomEvent('join', this.currentRoom);
-        Game.navigate('lobby');
+          if (this.roomListener) {
+            this.roomListener.off();
+            this.roomListener = null;
+          }
+          this.currentRoom = null;
+          this.isJoiningRoom = false;
+          this.joinError = error && error.message ? error.message : 'No se pudo entrar a la sala.';
+          Game.currentScreen = previousScreen === 'public_rooms' ? 'public_rooms' : 'join_code';
+          Game.render();
+          Game.toast(this.joinError, 'error');
+        }
       },
 
       listenToRoom(code) {
-        if (!this.db) return;
+        if (!this.db) throw new Error('Firebase no está disponible para escuchar esta sala.');
         if (this.roomListener) this.roomListener.off();
+
         const ref = this.db.ref(`mits_rooms/${code}`);
         this.roomListener = ref;
-        ref.on('value', snap => {
-          if (!snap.exists()) {
-            Game.toast('El anfitrión cerró la sala.', 'warning');
-            this.currentRoom = null;
-            Game.navigate('multiplayer');
-            return;
-          }
-          const prevRoom = this.currentRoom;
-          this.currentRoom = snap.val();
 
-          // Si el invitado abandona una sala pública en espera, el anfitrión la vuelve a publicar.
-          // El invitado no puede escribir el índice público porque Firebase lo reserva al dueño.
-          if (this.isConnected && prevRoom && prevRoom.guestId && !this.currentRoom.guestId
-            && this.currentRoom.isPublic === true && this.currentRoom.status === 'waiting'
-            && this.currentRoom.hostUid === this.userId) {
-            const listing = window.MITSReferenceBridge
-              ? window.MITSReferenceBridge.createPublicListing(this.currentRoom)
-              : {
-                  hostUid: this.currentRoom.hostUid, status: 'waiting',
-                  createdAt: this.currentRoom.createdAt, expiresAt: this.currentRoom.expiresAt,
-                  name: this.currentRoom.name, hostName: this.currentRoom.hostName,
-                  teamSize: this.currentRoom.teamSize || 1
-                };
-            this.db.ref('publicRooms/' + code).set(listing).catch(error =>
-              console.warn('[MultiplayerManager] No se pudo republicar la sala pública:', error));
-          }
+        const onRoomValue = snap => {
+          try {
+            if (!snap.exists()) {
+              this.isJoiningRoom = false;
+              this.currentRoom = null;
+              if (this.roomListener) {
+                this.roomListener.off();
+                this.roomListener = null;
+              }
+              Game.toast('El anfitrión cerró la sala.', 'warning');
+              Game.currentScreen = 'multiplayer';
+              Game.render();
+              return;
+            }
 
-          if (Game.currentScreen === 'lobby') {
-            Game.render();
-          }
-          if (this.currentRoom.status === 'in_battle' && (!prevRoom || prevRoom.status !== 'in_battle')) {
-            if (Game.currentScreen === 'lobby') {
-              Game.startMultiplayerBattle(true);
+            const prevRoom = this.currentRoom;
+            const nextRoom = snap.val();
+            if (!nextRoom || typeof nextRoom !== 'object') {
+              throw new Error('Firebase devolvió una sala vacía o inválida.');
+            }
+            this.currentRoom = {
+              ...nextRoom,
+              hostId: nextRoom.hostId || nextRoom.hostUid,
+              guestId: nextRoom.guestId || nextRoom.guestUid || null,
+              chat: Array.isArray(nextRoom.chat) ? nextRoom.chat : []
+            };
+            this.isJoiningRoom = false;
+
+            // Si el invitado abandona una sala pública en espera, el anfitrión la vuelve a publicar.
+            // El invitado no puede escribir el índice público porque Firebase lo reserva al dueño.
+            if (this.isConnected && prevRoom && prevRoom.guestId && !this.currentRoom.guestId
+              && this.currentRoom.isPublic === true && this.currentRoom.status === 'waiting'
+              && this.currentRoom.hostUid === this.userId) {
+              const listing = window.MITSReferenceBridge
+                ? window.MITSReferenceBridge.createPublicListing(this.currentRoom)
+                : {
+                    hostUid: this.currentRoom.hostUid, status: 'waiting',
+                    createdAt: this.currentRoom.createdAt, expiresAt: this.currentRoom.expiresAt,
+                    name: this.currentRoom.name, hostName: this.currentRoom.hostName,
+                    teamSize: this.currentRoom.teamSize || 1
+                  };
+              this.db.ref('publicRooms/' + code).set(listing).catch(error =>
+                console.warn('[MultiplayerManager] No se pudo republicar la sala pública:', error));
+            }
+
+            if (Game.currentScreen === 'lobby') Game.render();
+
+            if (this.currentRoom.status === 'in_battle' && (!prevRoom || prevRoom.status !== 'in_battle')) {
+              if (Game.currentScreen === 'lobby') Game.startMultiplayerBattle(true);
+            }
+
+            if (Game.currentScreen === 'battle' && CombatEngine.state && CombatEngine.state.mode === 'online') {
+              CombatEngine.syncFromRemoteRoom(this.currentRoom);
+            }
+          } catch (error) {
+            console.error('[MultiplayerManager] Error procesando la actualización de sala:', error);
+            this.isJoiningRoom = false;
+            this.joinError = error && error.message ? error.message : 'No se pudo cargar la sala.';
+            Game.toast('No se pudo actualizar la sala. Puedes volver a intentarlo.', 'error');
+            if (Game.currentScreen === 'lobby' && !CombatEngine.state) {
+              Game.currentScreen = 'multiplayer';
+              Game.render();
             }
           }
-          if (Game.currentScreen === 'battle' && CombatEngine.state && CombatEngine.state.mode === 'online') {
-            CombatEngine.syncFromRemoteRoom(this.currentRoom);
+        };
+
+        const onRoomError = error => {
+          console.error('[MultiplayerManager] Firebase rechazó la lectura de la sala:', error);
+          this.isJoiningRoom = false;
+          this.joinError = error && error.message ? error.message : 'Firebase rechazó el acceso a esta sala.';
+          if (this.currentRoom && this.currentRoom.code === code) this.currentRoom = null;
+          Game.toast(this.joinError, 'error');
+          if (Game.currentScreen === 'lobby') {
+            Game.currentScreen = 'join_code';
+            Game.render();
           }
-        });
+        };
+
+        ref.on('value', onRoomValue, onRoomError);
       },
 
       async markRoomInBattle() {
@@ -2476,20 +2561,36 @@
         const root = document.getElementById('screen-container');
         if (!root) return;
 
-        switch (this.currentScreen) {
-          case 'menu': root.innerHTML = this.viewMainMenu(); break;
-          case 'select_mit': root.innerHTML = this.viewSelectMit(); break;
-          case 'mit_detail': root.innerHTML = this.viewMitDetail(); break;
-          case 'multiplayer': root.innerHTML = this.viewMultiplayerMenu(); break;
-          case 'create_room': root.innerHTML = this.viewCreateRoom(); break;
-          case 'join_code': root.innerHTML = this.viewJoinCode(); break;
-          case 'public_rooms': root.innerHTML = this.viewPublicRooms(); break;
-          case 'lobby': root.innerHTML = this.viewLobby(); break;
-          case 'combat_select': root.innerHTML = this.viewCombatSelect(); break;
-          case 'battle': root.innerHTML = this.viewBattlefield(); this.renderBattleHud(); break;
-          case 'result': root.innerHTML = this.viewVictoryDefeat(); break;
-          case 'profile': root.innerHTML = this.viewPlayerProfile(); break;
+        try {
+          switch (this.currentScreen) {
+            case 'menu': root.innerHTML = this.viewMainMenu(); break;
+            case 'select_mit': root.innerHTML = this.viewSelectMit(); break;
+            case 'mit_detail': root.innerHTML = this.viewMitDetail(); break;
+            case 'multiplayer': root.innerHTML = this.viewMultiplayerMenu(); break;
+            case 'create_room': root.innerHTML = this.viewCreateRoom(); break;
+            case 'join_code': root.innerHTML = this.viewJoinCode(); break;
+            case 'public_rooms': root.innerHTML = this.viewPublicRooms(); break;
+            case 'lobby': root.innerHTML = this.viewLobby(); break;
+            case 'combat_select': root.innerHTML = this.viewCombatSelect(); break;
+            case 'battle': root.innerHTML = this.viewBattlefield(); this.renderBattleHud(); break;
+            case 'result': root.innerHTML = this.viewVictoryDefeat(); break;
+            case 'profile': root.innerHTML = this.viewPlayerProfile(); break;
+            default: root.innerHTML = this.viewMainMenu(); break;
+          }
+        } catch (error) {
+          console.error('[Game] Error al renderizar la pantalla ' + this.currentScreen + ':', error);
+          root.innerHTML = `<div class="screen-enter max-w-xl mx-auto w-full tactical-panel p-8 text-center space-y-4">
+            <div class="text-3xl text-rose-400">!</div>
+            <h2 class="font-display text-xl font-bold text-white">NO SE PUDO CARGAR ESTA PANTALLA</h2>
+            <p class="text-sm text-slate-400">La aplicación encontró un error al dibujar esta sección. Tu cuenta y las reglas de Firebase no se han modificado.</p>
+            <button onclick="Game.recoverFromRenderError()" class="btn-game btn-primary px-5 py-3 text-xs">RECUPERAR JUEGO</button>
+          </div>`;
         }
+      },
+
+      recoverFromRenderError() {
+        this.currentScreen = MultiplayerManager.currentRoom ? 'lobby' : 'multiplayer';
+        this.render();
       },
 
       viewMainMenu() {
@@ -2884,8 +2985,17 @@
       viewLobby() {
         const room = MultiplayerManager.currentRoom;
         if (!room) {
-          this.navigate('multiplayer');
-          return '';
+          return MultiplayerManager.isJoiningRoom
+            ? `<div class="screen-enter max-w-lg mx-auto w-full tactical-panel p-8 text-center space-y-4">
+                <div class="text-3xl animate-pulse">◌</div>
+                <h2 class="font-display text-xl font-bold text-white">SINCRONIZANDO SALA</h2>
+                <p class="text-sm text-slate-400">Estamos confirmando tu entrada con Firebase. No cierres esta pantalla.</p>
+              </div>`
+            : `<div class="screen-enter max-w-lg mx-auto w-full tactical-panel p-8 text-center space-y-4">
+                <h2 class="font-display text-xl font-bold text-white">NO HAY UNA SALA ACTIVA</h2>
+                <p class="text-sm text-slate-400">La sala no está cargada o la conexión se interrumpió.</p>
+                <button onclick="Game.navigate('multiplayer')" class="btn-game btn-secondary px-5 py-3 text-xs">VOLVER A MULTIJUGADOR</button>
+              </div>`;
         }
         const hasGuest = !!room.guestId;
 
@@ -2919,8 +3029,8 @@
               <div class="tactical-panel p-5 ${hasGuest ? 'border-emerald-400/40' : 'border-slate-700/60'}">
                 <div class="flex items-center justify-between mb-3">
                   <span class="text-xs font-mono-tech text-indigo-400">RETADOR (P2)</span>
-                  <span class="text-xs font-mono-tech px-2 py-0.5 rounded ${hasGuest ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">
-                    ${hasGuest ? 'SINCRONIZADO' : 'ESPERANDO...'}
+                  <span class="text-xs font-mono-tech px-2 py-0.5 rounded ${MultiplayerManager.isJoiningRoom ? 'bg-sky-500/20 text-sky-300' : (hasGuest ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300')}">
+                    ${MultiplayerManager.isJoiningRoom ? 'SINCRONIZANDO...' : (hasGuest ? 'SINCRONIZADO' : 'ESPERANDO...')}
                   </span>
                 </div>
 
@@ -2953,7 +3063,7 @@
               </div>
 
               <div>
-                <button ${!hasGuest ? 'disabled' : ''} onclick="Game.startMultiplayerBattle(false)" class="btn-game btn-primary w-full py-4 text-sm sm:text-base">
+                <button ${(!hasGuest || MultiplayerManager.isJoiningRoom) ? 'disabled' : ''} onclick="Game.startMultiplayerBattle(false)" class="btn-game btn-primary w-full py-4 text-sm sm:text-base">
                   ⚔️ INICIAR COMBATE
                 </button>
               </div>
